@@ -132,9 +132,14 @@ check(
 );
 check(
   "notifications-page guards the Link target",
-  read("src/pages/notifications/notifications-page.tsx").includes(
-    "if (!isSafeInternalPath(row.link)) return",
-  ),
+  (() => {
+    const page = read("src/pages/notifications/notifications-page.tsx");
+    return (
+      page.includes("const link = isSafeInternalPath(row.link) ? row.link : null;") &&
+      page.includes("to={link}") &&
+      !page.includes("to={row.link}")
+    );
+  })(),
   true,
 );
 
