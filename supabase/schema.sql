@@ -271,6 +271,14 @@ begin
     raise exception 'An administrator cannot directly self-assign a primary court. Submit a court assignment request and have another administrator approve it, or -- only if you are the sole active administrator -- use the explicit bootstrap self-approval exception.';
   end if;
 
+  -- 0234: as admin_seat_magistrate_at_court checks.
+  if not exists (
+    select 1 from public.profiles
+    where id = p_profile_id and role in ('magistrate', 'admin')
+  ) then
+    raise exception 'Only a magistrate (or administrator) can be seated at a court';
+  end if;
+
   begin
     insert into public.magistrate_courts (profile_id, court_id, assignment_type)
     values (p_profile_id, p_court_id, p_assignment_type)
@@ -477,6 +485,11 @@ begin
   v_type := coalesce(nullif(trim(p_assignment_type), ''), 'regular');
   if v_type not in ('regular', 'acting', 'relief', 'other') then
     raise exception 'Invalid assignment type';
+  end if;
+
+  -- 0234: the 0110 rule admin_assign_magistrate_court already enforces.
+  if v_type = 'regular' and p_profile_id = (select auth.uid()) then
+    raise exception 'An administrator cannot directly self-assign a primary court. Submit a court assignment request and have another administrator approve it, or -- only if you are the sole active administrator -- use the explicit bootstrap self-approval exception.';
   end if;
 
   v_resolution := nullif(trim(coalesce(p_if_occupied, '')), '');
@@ -9250,6 +9263,11 @@ begin
   end if;
   if not (select public.is_admin()) then
     raise exception 'Only an active administrator can transfer a judgment'
+      using errcode = '42501';
+  end if;
+  -- 0234: an administrator never becomes the owner, so never reads it.
+  if p_to_profile_id = v_actor then
+    raise exception 'An administrator cannot transfer a judgment to themselves'
       using errcode = '42501';
   end if;
   if v_reason is null then
