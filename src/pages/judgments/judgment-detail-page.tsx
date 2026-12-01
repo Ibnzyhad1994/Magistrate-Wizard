@@ -78,7 +78,6 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { JudgmentVersionHistory } from "@/pages/judgments/judgment-version-history";
-import { generateJudgmentPdf, judgmentPdfFileName } from "@/lib/export/judgment-pdf";
 
 /**
  * Runs the same deterministic extraction + tag-proposal pipeline the
@@ -219,7 +218,9 @@ export default function JudgmentDetailPage() {
   const canEdit = isDraft && isOwner;
   const categoryName = (categories ?? []).find((c) => c.id === judgment.category_id)?.name;
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    // jsPDF loads on the first export, not with the judgment.
+    const { generateJudgmentPdf, judgmentPdfFileName } = await import("@/lib/export/judgment-pdf");
     const doc = generateJudgmentPdf({
       title: judgment.title,
       caseNumber: judgment.case_number,
@@ -264,7 +265,11 @@ export default function JudgmentDetailPage() {
             <StickyNote className="h-4 w-4" />
             New bench note
           </Button>
-          <Button size="sm" variant="outline" onClick={handleExportPdf}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleExportPdf().catch((err) => toast.error(getErrorMessage(err)))}
+          >
             <FileDown className="h-4 w-4" />
             Export PDF
           </Button>

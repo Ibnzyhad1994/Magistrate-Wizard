@@ -2,11 +2,7 @@ import { FileDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  calloverReportFileName,
-  generateCalloverReportPdf,
-  type CalloverReportRow,
-} from "@/lib/callover-report-pdf";
+import type { CalloverReportRow } from "@/lib/callover-report-pdf";
 import { calloverProgress } from "@/lib/callover";
 import { getErrorMessage } from "@/lib/utils";
 import type { CalloverRowData } from "@/pages/docket/callover/callover-row";
@@ -27,8 +23,11 @@ export function CalloverReportButton({
 }) {
   const { profile } = useAuth();
 
-  function onGenerate() {
+  async function onGenerate() {
     try {
+      // jsPDF loads on the first export, not with the callover sheet.
+      const { calloverReportFileName, generateCalloverReportPdf } =
+        await import("@/lib/callover-report-pdf");
       const courtName = callover.courts?.name ?? null;
       const progress = calloverProgress(rows);
       const doc = generateCalloverReportPdf(rows as unknown as CalloverReportRow[], {
@@ -52,7 +51,7 @@ export function CalloverReportButton({
   }
 
   return (
-    <Button size="sm" variant="outline" onClick={onGenerate}>
+    <Button size="sm" variant="outline" onClick={() => void onGenerate()}>
       <FileDown className="h-4 w-4" />
       Callover record
     </Button>
