@@ -10,6 +10,8 @@ import {
   HTML_CACHE_VALUE,
   PREVIEW_SUPABASE_URL,
   PRODUCTION_SUPABASE_URL,
+  STATIC_CACHE_VALUE,
+  STATIC_SOURCES,
   readIndexHtml,
   renderVercelJson,
 } from "../sync-vercel-csp.mjs";
@@ -81,6 +83,28 @@ check(
   header("/(.*)", "Cache-Control"),
   HTML_CACHE_VALUE,
 );
+for (const source of STATIC_SOURCES) {
+  check(
+    `un-hashed public files revalidate instead of re-downloading (${source})`,
+    header(source, "Cache-Control"),
+    STATIC_CACHE_VALUE,
+  );
+}
+const staticPattern = (path) =>
+  STATIC_SOURCES.some((source) => new RegExp(`^${source}$`).test(path));
+for (const path of [
+  "/pdf.worker.min.mjs",
+  "/tesseract/tesseract-core-simd-lstm.wasm.js",
+  "/cmaps/UniJIS-UCS2-H.bcmap",
+  "/standard_fonts/FoxitSans.pfb",
+  "/help/training-manual.pdf",
+  "/favicon.svg",
+]) {
+  check(`${path} is covered by a revalidate rule`, staticPattern(path), true);
+}
+for (const path of ["/", "/index.html", "/docket", "/assets/index-abc.js", "/pdfXworkerXminXmjs"]) {
+  check(`${path} is not covered by a revalidate rule`, staticPattern(path), false);
+}
 check("index.html is never cached", header("/index.html", "Cache-Control"), HTML_CACHE_VALUE);
 check(
   "connect-src names both hosted wss origins",
