@@ -186,14 +186,16 @@ export async function fetchDashboardEventPulsePage(
  * can tell a logged sitting from one still marked scheduled. RLS
  * (`can_view_docket_matter`) is the only access filter.
  *
- * Keyset-paged (BE-15): `data` is every row loaded so far, starting with
- * the first page of 400; `fetchNextPage`/`hasNextPage` load the rest and
- * `totalCount` says how many appearances the window holds.
+ * Keyset-paged (BE-15) and drained: pages of 400 load one after another
+ * until the window is complete, and `totalCount` says how many it holds.
  */
 export function useDashboardEventPulse(from: string, to: string, options?: { enabled?: boolean }) {
   return useKeysetList({
     queryKey: ["dashboard", "event-pulse", from, to],
     enabled: options?.enabled ?? true,
+    // Ordered oldest first, so stopping at the first page dropped today and
+    // every future appearance from the figures once a window held 400.
+    drain: true,
     fetchPage: (cursor) => fetchDashboardEventPulsePage(supabase, from, to, cursor),
   });
 }
