@@ -132,6 +132,7 @@
     "test:anon-auth-surface": "node --import ./scripts/test-support/register.mjs scripts/tests/test-anon-auth-surface.mjs",
     "test:anon-definer-surface": "node --import ./scripts/test-support/register.mjs scripts/tests/test-anon-definer-surface.mjs",
     "test:account-deactivation": "node --import ./scripts/test-support/register.mjs scripts/tests/test-account-deactivation.mjs",
+    "test:admin-repair-paths": "node --import ./scripts/test-support/register.mjs scripts/tests/test-admin-repair-paths.mjs",
     "test:admin-self-dealing": "node --import ./scripts/test-support/register.mjs scripts/tests/test-admin-self-dealing.mjs",
     "test:definer-caller-checks": "node --import ./scripts/test-support/register.mjs scripts/tests/test-definer-caller-checks.mjs",
     "test:preview-derivative-owner": "node --import ./scripts/test-support/register.mjs scripts/tests/test-preview-derivative-owner.mjs",
