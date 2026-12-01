@@ -286,7 +286,11 @@ export default function DocketListPage() {
     enabled: canCallover && !!selectedDate && scopeReady,
   });
   const daySheets = (allCallovers ?? []).filter((c) => c.callover_date === selectedDate);
-  const { data: coverUrls } = useSignedUrls((data ?? []).map((m) => m.cover_image_path));
+  // Covers appear only on the tiles view; the list (sheet or cards) shows none,
+  // so signing up to 100 paths there was a wasted request per search.
+  const { data: coverUrls } = useSignedUrls(
+    effectiveBrowseView === "list" ? [] : (data ?? []).map((m) => m.cover_image_path),
+  );
   const noCourts = !courtsPending && (myCourts?.length ?? 0) === 0;
 
   useEffect(() => {
