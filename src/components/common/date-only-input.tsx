@@ -161,7 +161,7 @@ export function DateOnlyInput({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((v) => !v)}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 lg:inset-y-auto lg:right-2 lg:top-1/2 lg:w-auto lg:-translate-y-1/2"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 lg:inset-y-auto lg:right-1 lg:top-1/2 lg:h-7 lg:w-7 lg:-translate-y-1/2"
           aria-label={open ? "Close calendar" : "Open calendar"}
           aria-expanded={open}
           aria-haspopup="dialog"

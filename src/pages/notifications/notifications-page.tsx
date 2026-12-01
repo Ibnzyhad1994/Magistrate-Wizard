@@ -126,7 +126,7 @@ export default function NotificationsPage() {
                 document.getElementById(`${panelId}-tab-${next ? "unread" : "all"}`)?.focus();
               }}
               className={cn(
-                "rounded-[2px] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-11 items-center rounded-[2px] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0",
                 unreadOnly === tab.value
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
