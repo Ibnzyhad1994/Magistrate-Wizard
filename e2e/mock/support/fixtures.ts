@@ -203,3 +203,36 @@ export function defaultTables(role: MockRole = "magistrate"): Record<string, Row
     ],
   };
 }
+
+/** A board row as `list_docket_matters` returns it: the matter plus its computed columns. */
+function boardRow(row: Row, nextAppearance: string | null): Row {
+  return {
+    ...row,
+    court_name: COURT.name,
+    category_name: null,
+    can_edit: true,
+    next_appearance: nextAppearance,
+    headline: null,
+    rank: 0,
+    has_judgment_document: false,
+    has_ruling_document: false,
+    appearance_status: null,
+    appearance_stage: null,
+    appearance_outcome: null,
+  };
+}
+
+/**
+ * Bodies per RPC. Scalar and boolean RPCs get a typed answer, because the
+ * catch-all `[]` is truthy and would pass for `true` while meaning nothing.
+ */
+export function defaultRpc(): Record<string, unknown> {
+  const tables = defaultTables();
+  const [active, dismissed] = tables.docket_matters as Row[];
+  return {
+    list_docket_matters: [boardRow(active as Row, "2026-12-03"), boardRow(dismissed as Row, null)],
+    can_edit_docket_matter: true,
+    has_docket_matter_authority: true,
+    my_court_id: COURT_ID,
+  };
+}

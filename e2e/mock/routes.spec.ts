@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { DESKTOP, PHONE, TABLET, expect, test } from "./support/test";
+import { DESKTOP, PHONE, TABLET, expect, settle, test } from "./support/test";
 import { ACTIVE_MATTER_ID, DRAFT_JUDGMENT_ID, FINAL_JUDGMENT_ID } from "./support/fixtures";
 
 /**
@@ -17,7 +17,7 @@ const MAGISTRATE_ROUTES = [
   { path: "/docket", title: /Docket/ },
   { path: `/docket/${ACTIVE_MATTER_ID}`, title: /Police v\. J\. Fictional/ },
   { path: "/docket/callovers", title: /Callover/ },
-  { path: "/docket/bin", title: /Bin/ },
+  { path: "/docket/bin", title: /Docket bin/ },
   { path: "/judgments", title: /Judgments/ },
   { path: `/judgments/${DRAFT_JUDGMENT_ID}`, title: /Police v\. A\. Example/ },
   { path: `/judgments/${FINAL_JUDGMENT_ID}`, title: /Police v\. L\. Example/ },
@@ -61,7 +61,7 @@ async function expectRouteFits(page: Page, path: string, title: RegExp) {
   // each one is slow; later ones are not.
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveTitle(title);
-  await page.waitForLoadState("networkidle");
+  await settle(page);
   expect(await page.evaluate(sidewaysOverflow), "sideways overflow in px").toBe(0);
 }
 

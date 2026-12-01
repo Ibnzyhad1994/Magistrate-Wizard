@@ -1,6 +1,6 @@
 import { expectNoAxeViolations } from "../axe";
 import { ACTIVE_MATTER_ID, DRAFT_JUDGMENT_ID, FINAL_JUDGMENT_ID } from "./support/fixtures";
-import { DESKTOP, PHONE, expect, test } from "./support/test";
+import { DESKTOP, PHONE, expect, settle, test } from "./support/test";
 
 /**
  * axe-core (WCAG 2.x A and AA) over the signed-in routes, with no Supabase.
@@ -48,7 +48,7 @@ for (const { name, viewport, theme, touch } of PASSES) {
         await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({
           timeout: 30_000,
         });
-        await page.waitForLoadState("networkidle");
+        await settle(page);
         await expectNoAxeViolations(page);
       });
     }

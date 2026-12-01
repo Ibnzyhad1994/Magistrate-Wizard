@@ -1,4 +1,4 @@
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import {
   installMockBackend,
   seedSession,
@@ -47,3 +47,13 @@ export { expect };
 export const PHONE = { width: 390, height: 844 };
 export const TABLET = { width: 768, height: 1024 };
 export const DESKTOP = { width: 1440, height: 900 };
+
+/**
+ * Waits until the page has stopped loading: the network is idle and no
+ * loading region (`aria-busy="true"`, see LoadingRegion) is left, so a
+ * check never measures a skeleton and passes vacuously.
+ */
+export async function settle(page: Page) {
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+}

@@ -1,5 +1,5 @@
 import type { BrowserContext, Route } from "@playwright/test";
-import { defaultTables, profile, SESSION, type MockRole, type Row } from "./fixtures";
+import { defaultRpc, defaultTables, profile, SESSION, type MockRole, type Row } from "./fixtures";
 
 /**
  * An in-browser stand-in for Supabase, so a signed-in page can be exercised
@@ -22,7 +22,7 @@ export interface MockBackendOptions {
   role?: MockRole;
   /** Rows per table, merged over the defaults. */
   tables?: Record<string, Row[]>;
-  /** Bodies per RPC name. An RPC that is not listed answers `[]`. */
+  /** Bodies per RPC name, merged over the defaults. An RPC that is not listed answers `[]`. */
   rpc?: Record<string, unknown>;
 }
 
@@ -60,7 +60,7 @@ export async function installMockBackend(
 ): Promise<MockBackend> {
   const role = options.role ?? "magistrate";
   const tables = { ...defaultTables(role), ...options.tables };
-  const rpc = options.rpc ?? {};
+  const rpc = { ...defaultRpc(), ...options.rpc };
   const requests: string[] = [];
 
   await context.routeWebSocket(/\/realtime\/v1\/websocket/, () => {

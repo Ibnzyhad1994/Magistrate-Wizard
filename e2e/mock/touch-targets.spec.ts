@@ -1,6 +1,6 @@
 import { expectTouchTargets, PHONE } from "../touch-target-audit";
 import { ACTIVE_MATTER_ID, DRAFT_JUDGMENT_ID, FINAL_JUDGMENT_ID } from "./support/fixtures";
-import { expect, test } from "./support/test";
+import { expect, settle, test } from "./support/test";
 
 /**
  * The 44px touch-target rule (docs/ui-conventions.md, "Touch targets") on
@@ -38,6 +38,7 @@ for (const path of ROUTES) {
   test(`${path} has no control under 44px at 390 x 844`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+    await settle(page);
     await expectTouchTargets(page);
   });
 }
