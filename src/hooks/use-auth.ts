@@ -7,6 +7,7 @@ import { ROUTES } from "@/routes/paths";
 import { toast } from "sonner";
 import { clearDeviceWorkForProfile } from "@/lib/offline/sign-out-guard";
 import { recordAuthEvent } from "@/lib/record-auth-event";
+import { withTimeout } from "@/lib/async-timeout";
 import { setRememberMeFlag } from "@/lib/auth/session-storage";
 import { authRedirectUrl } from "@/lib/auth/auth-redirect";
 import { detectOAuthPlatform } from "@/lib/google-calendar/platform";
@@ -168,13 +169,19 @@ export function useAuth() {
       // Leave `locked` before GoTrue SIGNED_OUT so AuthProvider does not
       // ignore the event and keep the overlay up.
       useAuthStore.getState().clearForSignOut();
-      await recordAuthEvent("logout");
+      // Best effort and bounded: a hung audit write must not hold the
+      // tokens in storage while the screen already says signed out.
+      await withTimeout(recordAuthEvent("logout"), 3_000, "auth event timed out").catch(() => {});
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.clear();
       navigate(ROUTES.login);
+    },
+    // Settled, not success: GoTrue drops the local session even when the
+    // sign-out request fails, so the cache must not outlive it either.
+    onSettled: () => {
+      queryClient.clear();
     },
   });
 

@@ -13,6 +13,7 @@ import {
 } from "@/lib/auth/auth-redirect";
 import { ROUTES } from "@/routes/paths";
 import { setSentryUser } from "@/lib/sentry";
+import { queryClient } from "@/lib/query-client";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -161,6 +162,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         // Local sign-out during idle lock must not wipe profile or bounce
         // ProtectedRoute to /login — that unmounts in-progress drafts.
         if (useAuthStore.getState().status === "locked") return;
+        // Most query keys carry no user id, so nothing fetched for this
+        // session may outlive it: a sign-out in another tab, a revoked
+        // refresh token or a failed sign-out request all land here.
+        queryClient.removeQueries();
         setSession(null);
         setProfile(null);
         setSentryUser(null);
@@ -170,6 +175,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // if local sign-out failed and a refresh token is still in storage.
       // Password re-auth is GoTrue SIGNED_IN.
       if (useAuthStore.getState().status === "locked" && event !== "SIGNED_IN") return;
+      const previousUserId = useAuthStore.getState().user?.id;
+      if (previousUserId && previousUserId !== session.user.id) queryClient.removeQueries();
       setSession(session);
       setSentryUser(session.user ? { id: session.user.id } : null);
       if (session.user) {
