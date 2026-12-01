@@ -27,13 +27,13 @@ test.describe("touch targets at 390 x 844", () => {
 
     // The seeded matter opens from its card; its page has the stage grid,
     // tabs and actions a magistrate uses on a phone.
+    // Asserted, not skipped when absent: the densest phone page must be measured.
     const matter = page.getByRole("link", { name: /GEO-2026-001/ }).first();
-    if (await matter.isVisible().catch(() => false)) {
-      await matter.click();
-      await page.waitForURL(/\/docket\/[0-9a-f-]{36}/, { timeout: 30_000 });
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
-      await expectTouchTargets(page);
-    }
+    await expect(matter).toBeVisible({ timeout: 30_000 });
+    await matter.click();
+    await page.waitForURL(/\/docket\/[0-9a-f-]{36}/, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+    await expectTouchTargets(page);
   });
 
   test("judgments", async ({ page }) => {
