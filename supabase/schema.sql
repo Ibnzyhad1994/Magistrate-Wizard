@@ -2801,19 +2801,20 @@ begin
     raise exception 'Access request not found';
   end if;
 
+  -- 0235: check the caller before returning a decided request.
+  if not (
+    (select public.can_manage_clerk_access(v_request.court_id))
+    or (select public.is_admin())
+  ) then
+    raise exception 'You are not currently authorized to review access requests for this court';
+  end if;
+
   if v_request.status in ('approved', 'rejected') then
     return v_request;
   end if;
 
   if v_request.status <> 'pending' then
     raise exception 'This request is no longer pending (status: %)', v_request.status;
-  end if;
-
-  if not (
-    (select public.can_manage_clerk_access(v_request.court_id))
-    or (select public.is_admin())
-  ) then
-    raise exception 'You are not currently authorized to review access requests for this court';
   end if;
 
   if p_decision = 'approved' then
@@ -3761,6 +3762,12 @@ begin
   if uid is null then
     raise exception 'Not authenticated';
   end if;
+  -- 0235: RLS refuses a deactivated account everywhere; this function
+  -- bypasses RLS, so it refuses one itself.
+  if not (select public.is_active_account()) then
+    raise exception 'This account is deactivated'
+      using errcode = '42501';
+  end if;
 
   select lower(p.email) into v_email from public.profiles p where p.id = uid;
 
@@ -4043,6 +4050,12 @@ begin
     'download_my_data'
   ) then
     raise exception 'Unknown rate-limited RPC';
+  end if;
+  -- 0235: a client can call this directly, so it must not choose its own
+  -- window (a one-second window deleted the current one-minute bucket).
+  if p_window_seconds <> 60
+     or p_max <> case when p_rpc = 'download_my_data' then 5 else 60 end then
+    raise exception 'Invalid rate limit arguments';
   end if;
 
   v_window := to_timestamp(
@@ -7225,12 +7238,13 @@ begin
     raise exception 'Court assignment not found';
   end if;
 
-  if v_row.ended_at is not null then
-    return v_row;
-  end if;
-
+  -- 0235: check the caller before returning an ended assignment.
   if not (v_row.profile_id = (select auth.uid()) or (select public.is_admin())) then
     raise exception 'You are not authorized to end this court assignment';
+  end if;
+
+  if v_row.ended_at is not null then
+    return v_row;
   end if;
 
   update public.magistrate_courts
@@ -7946,12 +7960,13 @@ begin
     raise exception 'Clerk court assignment not found';
   end if;
 
-  if v_row.ended_at is not null then
-    return v_row;
-  end if;
-
+  -- 0235: check the caller before returning an ended assignment.
   if not ((select public.can_manage_clerk_access(v_row.court_id)) or (select public.is_admin())) then
     raise exception 'You are not currently authorized to revoke clerk access for this court';
+  end if;
+
+  if v_row.ended_at is not null then
+    return v_row;
   end if;
 
   update public.clerk_courts
