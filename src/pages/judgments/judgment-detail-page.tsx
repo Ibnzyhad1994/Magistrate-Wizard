@@ -171,6 +171,7 @@ export default function JudgmentDetailPage() {
   const autoClassify = useAutoClassifyJudgment(id ?? "", judgment?.category_id ?? null);
   const { data: documents } = useDocuments("judgment", id);
   const [contentDirty, setContentDirty] = useState(false);
+  const [fieldsDirty, setFieldsDirty] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
 
   async function runFromLatestDocument() {
@@ -276,7 +277,7 @@ export default function JudgmentDetailPage() {
         </div>
 
         {isOwner ? (
-          <LifecycleBar judgment={judgment} contentDirty={contentDirty} />
+          <LifecycleBar judgment={judgment} contentDirty={contentDirty} fieldsDirty={fieldsDirty} />
         ) : (
           <p className="rounded-md border border-hairline bg-surface-1 px-3 py-2 text-xs text-muted-foreground hc:border-border">
             {isDraft
@@ -294,7 +295,7 @@ export default function JudgmentDetailPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
-            <FieldsCard judgment={judgment} isDraft={canEdit} />
+            <FieldsCard judgment={judgment} isDraft={canEdit} onDirtyChange={setFieldsDirty} />
           </div>
           <div className="space-y-3">
             {isOwner && <DiscoverabilityCard judgment={judgment} />}
@@ -345,10 +346,13 @@ export default function JudgmentDetailPage() {
 function LifecycleBar({
   judgment,
   contentDirty,
+  fieldsDirty,
 }: {
   judgment: { id: string; status: string };
   /** True while the Content editor below has unsaved text — see ContentCard's doc comment for why this is lifted up here. */
   contentDirty: boolean;
+  /** True while the Details form has unsaved edits; finalising would replace them with the saved values. */
+  fieldsDirty: boolean;
 }) {
   const navigate = useNavigate();
   const finalize = useFinalizeJudgment(judgment.id);
@@ -365,10 +369,14 @@ function LifecycleBar({
         <>
           <Button
             size="sm"
-            disabled={contentDirty}
+            disabled={contentDirty || fieldsDirty}
             onClick={() => setConfirmFinalize(true)}
             title={
-              contentDirty ? "Save your content first. See the Content card below." : undefined
+              contentDirty
+                ? "Save your content first. See the Content card below."
+                : fieldsDirty
+                  ? "Save your details first. See the Details card below."
+                  : undefined
             }
           >
             <Lock className="h-4 w-4" />
@@ -386,7 +394,9 @@ function LifecycleBar({
           <p className="text-xs text-muted-foreground">
             {contentDirty
               ? 'You have unsaved changes. Click "Save content" before finalising, or they\'ll be lost.'
-              : "Draft: you can edit everything. Finalising locks the main fields."}
+              : fieldsDirty
+                ? 'You have unsaved details. Click "Save details" before finalising, or they\'ll be lost.'
+                : "Draft: you can edit everything. Finalising locks the main fields."}
           </p>
         </>
       ) : (
@@ -446,6 +456,7 @@ function LifecycleBar({
 function FieldsCard({
   judgment,
   isDraft,
+  onDirtyChange,
 }: {
   judgment: {
     id: string;
@@ -456,6 +467,7 @@ function FieldsCard({
     citation: string | null;
   };
   isDraft: boolean;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const updateFields = useUpdateJudgmentFields(judgment.id);
   const form = useForm<JudgmentFieldsFormValues>({
@@ -474,6 +486,12 @@ function FieldsCard({
     // whatever unrelated action just refreshed the data.
     resetOptions: { keepDirtyValues: true },
   });
+  const fieldsDirty = isDraft && form.formState.isDirty;
+
+  useEffect(() => {
+    onDirtyChange(fieldsDirty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onDirtyChange is a stable setState from the parent
+  }, [fieldsDirty]);
 
   async function onSubmit(values: JudgmentFieldsFormValues) {
     try {
