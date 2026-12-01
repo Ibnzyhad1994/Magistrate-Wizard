@@ -4057,7 +4057,7 @@ begin
   -- 0235: a client can call this directly, so it must not choose its own
   -- window (a one-second window deleted the current one-minute bucket).
   if p_window_seconds <> 60
-     or p_max <> case when p_rpc = 'download_my_data' then 5 else 60 end then
+     or p_max <> (case when p_rpc = 'download_my_data' then 5 else 60 end) then
     raise exception 'Invalid rate limit arguments';
   end if;
 
