@@ -18,9 +18,11 @@ export const NOTIFICATION_TONE_ACCENT: Record<NotificationTone, string> = {
   outcome: "bg-notice-outcome",
 };
 
+// The words use the stage inks, which share each notice's hue but are tuned
+// for 4.5:1 on that hue's own tint; the notice colour itself fell to 3.5-4.5:1.
 export const NOTIFICATION_TONE_BADGE: Record<NotificationTone, string> = {
-  action: "border-notice-action/40 bg-notice-action/15 text-notice-action",
-  granted: "border-notice-granted/40 bg-notice-granted/15 text-notice-granted",
-  revoked: "border-notice-revoked/40 bg-notice-revoked/15 text-notice-revoked",
-  outcome: "border-notice-outcome/40 bg-notice-outcome/15 text-notice-outcome",
+  action: "border-notice-action/40 bg-notice-action/15 text-stage-progress-text",
+  granted: "border-notice-granted/40 bg-notice-granted/15 text-stage-done-text",
+  revoked: "border-notice-revoked/40 bg-notice-revoked/15 text-stage-dismissed-text",
+  outcome: "border-notice-outcome/40 bg-notice-outcome/15 text-stage-outcome-complete-text",
 };

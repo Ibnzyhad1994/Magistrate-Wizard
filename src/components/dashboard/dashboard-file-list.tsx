@@ -63,7 +63,7 @@ export function DashboardFileList({
                     <span className="identifier block text-sm text-muted-foreground sm:hidden">
                       {row.case_number || "—"}
                     </span>
-                    <span className="block text-base font-medium leading-snug text-foreground group-hover:text-primary">
+                    <span className="block text-base font-medium leading-snug text-foreground group-hover:text-link">
                       {row.title}
                     </span>
                     <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">

@@ -136,7 +136,7 @@ export function TitleCard({
             <p className="line-clamp-2 text-[12px] leading-snug text-foreground/75">{subtitle}</p>
           )}
           {meta && meta.length > 0 && (
-            <p className="truncate text-[11px] text-foreground/50">{meta.join(" · ")}</p>
+            <p className="truncate text-[11px] text-muted-foreground">{meta.join(" · ")}</p>
           )}
           {children}
         </div>
@@ -147,7 +147,7 @@ export function TitleCard({
           // A poster's words sit on its art, on a black scrim, so a poster is
           // cinematic in every palette: `dark` resolves its tone art (and the
           // flag chip on it) to the dark stops even on the light canvas.
-          "dark tone-art relative aspect-[2/3] overflow-hidden rounded-md ring-1 ring-inset ring-transparent transition-[box-shadow] duration-120 ease-out-expo hc:ring-border",
+          "tone-art dark relative aspect-[2/3] overflow-hidden rounded-md ring-1 ring-inset ring-transparent transition-[box-shadow] duration-120 ease-out-expo hc:ring-border",
           "hover-fine:group-hover/still:shadow-elevation-3 hover-fine:group-hover/still:ring-art-ink/40",
           className,
         )}
