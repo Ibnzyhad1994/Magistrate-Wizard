@@ -266,6 +266,7 @@ export default function BenchNoteDetailPage() {
               key={note.id}
               content={(note.content as JSONContent | null) ?? null}
               placeholder="Write your note…"
+              ariaLabel="Bench note content"
               onChange={handleEditorChange}
               toolbarExtra={({ insertText }) => <QuickCodeInsert onInsert={insertText} />}
             />

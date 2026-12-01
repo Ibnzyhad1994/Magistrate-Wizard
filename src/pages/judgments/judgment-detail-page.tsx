@@ -984,6 +984,7 @@ function ContentCard({
             content={draft.initial}
             editable={isDraft && !draft.locked}
             placeholder="Write the judgment…"
+            ariaLabel="Judgment text"
             onChange={draft.onChange}
             toolbarExtra={({ insertText }) => <QuickCodeInsert onInsert={insertText} />}
           />

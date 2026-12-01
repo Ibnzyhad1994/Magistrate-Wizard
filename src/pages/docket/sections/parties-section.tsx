@@ -135,7 +135,24 @@ export function PartiesSection({ matterId, frozen = false }: PartiesSectionProps
                     className="h-10 w-10 rounded-sm"
                   />
                 </TableCell>
-                <TableCell className="font-medium text-foreground">{party.full_name}</TableCell>
+                <TableCell className="font-medium text-foreground">
+                  {/* The row click is a mouse convenience; this is the keyboard path to the same dialog. */}
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      className="rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDialogParty(party);
+                      }}
+                    >
+                      {party.full_name}
+                    </button>
+                  ) : (
+                    party.full_name
+                  )}
+                </TableCell>
                 <TableCell>{toTitleCase(party.role)}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {toTitleCase(party.party_type)}

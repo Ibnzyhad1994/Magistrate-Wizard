@@ -92,6 +92,8 @@ export function RichTextEditor({
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
+        // A finalised judgment is read, not edited: say so instead of announcing an edit field.
+        ...(editable ? {} : { "aria-readonly": "true" }),
         ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
         ...(ariaLabelledBy ? { "aria-labelledby": ariaLabelledBy } : {}),
         class: cn("richtext-content focus:outline-none min-h-[200px] px-3 py-2"),

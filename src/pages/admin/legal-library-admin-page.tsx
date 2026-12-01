@@ -1913,7 +1913,19 @@ function ImportBatchesTab({ initialBatchId }: { initialBatchId?: string | null }
             >
               <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{b.label}</p>
+                  <p className="truncate font-medium text-foreground">
+                    {/* Keyboard path to the batch; the card click stays as a mouse convenience. */}
+                    <button
+                      type="button"
+                      className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedBatchId(b.id);
+                      }}
+                    >
+                      {b.label}
+                    </button>
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(b.created_at)} · <BatchCountSummary batch={b} /> ·{" "}
                     {b.content_type === "case_law" ? "Case Law" : "Legislation"}
