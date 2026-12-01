@@ -228,5 +228,49 @@ check(
   "ok",
 );
 
+check(
+  "a failed approved-court check shows an error with Retry instead of an endless loader",
+  resolveProtectedRouteGate({
+    status: "authenticated",
+    profile: { role: "magistrate" },
+    requireApprovedMagistrateCourt: true,
+    hasApprovedMagistrateCourt: undefined,
+    approvalCheckFailed: true,
+  }),
+  "error",
+);
+check(
+  "a failed clerk check does the same",
+  resolveProtectedRouteGate({
+    status: "authenticated",
+    profile: { role: "clerk" },
+    requireApprovedClerkCourt: true,
+    hasApprovedClerkCourt: undefined,
+    approvalCheckFailed: true,
+  }),
+  "error",
+);
+check(
+  "a failed check with a last-known answer still opens the workspace",
+  resolveProtectedRouteGate({
+    status: "authenticated",
+    profile: { role: "magistrate" },
+    requireApprovedMagistrateCourt: true,
+    hasApprovedMagistrateCourt: true,
+    approvalCheckFailed: true,
+  }),
+  "ok",
+);
+check(
+  "an admin is never held by a failed magistrate check",
+  resolveProtectedRouteGate({
+    status: "authenticated",
+    profile: { role: "admin" },
+    requireApprovedMagistrateCourt: true,
+    approvalCheckFailed: true,
+  }),
+  "ok",
+);
+
 console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { occupiedExceptionSubmitMessage } from "@/lib/occupied-court-exception";
+import { readLastApproval, rememberApproval } from "@/lib/protected-route-gate";
 
 /**
  * Self-service surface: a magistrate's (or an admin who is also a sitting
@@ -92,10 +93,15 @@ export function useHasApprovedMagistrateCourt() {
         .select("id", { count: "exact", head: true })
         .is("ended_at", null);
       if (error) throw error;
-      return (count ?? 0) > 0;
+      const approved = (count ?? 0) > 0;
+      rememberApproval("magistrate", profile?.id, approved);
+      return approved;
     },
     enabled: profile?.role === "magistrate",
     staleTime: 15_000,
+    // A starting value only: dated 0 so the check still runs on mount.
+    initialData: () => readLastApproval("magistrate", profile?.id),
+    initialDataUpdatedAt: 0,
   });
 }
 
