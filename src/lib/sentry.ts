@@ -1,5 +1,5 @@
-import type * as SentrySdk from "@sentry/react";
 import type { ErrorEvent } from "@sentry/react";
+import type * as SentrySdk from "@/lib/sentry-sdk";
 
 type SentryModule = typeof SentrySdk;
 
@@ -68,7 +68,7 @@ export function initSentry(): void {
   if (!dsn) return;
   const configuredRate = Number(env.VITE_SENTRY_TRACES_SAMPLE_RATE);
   enabled = true;
-  void import("@sentry/react").then(
+  void import("@/lib/sentry-sdk").then(
     (module) => {
       module.init({
         dsn,
