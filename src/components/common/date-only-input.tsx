@@ -13,6 +13,8 @@ interface DateOnlyInputProps {
   id?: string;
   "aria-label"?: string;
   className?: string;
+  /** Which edge of the field the calendar lines up with; "end" for a field in a right-hand column. */
+  align?: "start" | "end";
 }
 
 const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -48,6 +50,7 @@ export function DateOnlyInput({
   disabled,
   id,
   className,
+  align = "start",
   ...aria
 }: DateOnlyInputProps) {
   const [text, setText] = useState(() => toDDMMYYYY(value));
@@ -171,7 +174,12 @@ export function DateOnlyInput({
       )}
 
       {open && !disabled && (
-        <div className="absolute z-popover mt-1 w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-elevation-3">
+        <div
+          className={cn(
+            "absolute z-popover mt-1 w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-elevation-3",
+            align === "end" ? "right-0" : "left-0",
+          )}
+        >
           <div className="mb-2 flex items-center justify-between">
             <Button
               type="button"

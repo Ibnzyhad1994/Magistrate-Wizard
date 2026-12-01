@@ -478,7 +478,7 @@ function HearingProgressDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="scheduled_date"
@@ -610,7 +610,7 @@ function HearingProgressDialog({
             <div className="space-y-2 rounded-md border border-border p-3">
               <p className="text-xs font-medium text-foreground">Next date (optional)</p>
               <p className="text-xs text-muted-foreground">If adjourned, set the next date here.</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <DateOnlyInput
                   value={nextDateValue}
                   onChange={setNextDateValue}
