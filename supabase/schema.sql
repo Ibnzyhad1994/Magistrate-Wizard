@@ -1413,9 +1413,12 @@ CREATE OR REPLACE FUNCTION "public"."can_attach_preview_derivative"("p_source_do
         or (d.entity_type = 'docket_matter' and public.can_view_docket_matter(d.entity_id))
         or (d.entity_type = 'judgment' and public.can_view_judgment(d.entity_id))
         or (d.entity_type = 'case_law' and public.can_view_case_law(d.entity_id))
-        or (d.entity_type = 'quick_code' and exists (select 1 from public.quick_codes qc where qc.id = d.entity_id))
-        or (d.entity_type = 'bench_note' and exists (select 1 from public.bench_notes bn where bn.id = d.entity_id))
-        or (d.entity_type = 'case' and exists (select 1 from public.cases c where c.id = d.entity_id))
+        or (d.entity_type = 'quick_code' and exists (
+          select 1 from public.quick_codes qc
+          where qc.id = d.entity_id and qc.owner_id = (select auth.uid())
+        ))
+        or (d.entity_type = 'bench_note' and public.user_can_access_bench_note(d.entity_id))
+        or (d.entity_type = 'case' and public.user_can_access_case(d.entity_id))
         or (d.entity_type = 'statute' and public.can_view_statute(d.entity_id))
       )
   );
