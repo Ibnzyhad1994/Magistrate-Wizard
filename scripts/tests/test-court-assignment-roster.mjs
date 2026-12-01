@@ -63,6 +63,12 @@ const clerkNotify = readFileSync(
   join(__dirname, "../../supabase/functions/clerk-access-notify/index.ts"),
   "utf8",
 );
+// The reviewer rule moved to a shared, unit-tested module (H-F2,
+// test-clerk-access-recipients.mjs); index.ts uses it.
+const clerkRecipients = readFileSync(
+  join(__dirname, "../../supabase/functions/_shared/clerk-access-recipients.ts"),
+  "utf8",
+);
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -508,9 +514,9 @@ check(
 );
 check(
   "clerk notify treats unique primary as authorized even with covering",
-  clerkNotify.includes("assignment_type") &&
-    clerkNotify.includes('a.assignment_type === "regular"') &&
-    clerkNotify.includes("regularCount === 1"),
+  clerkNotify.includes("clerkRequestRecipients(") &&
+    clerkRecipients.includes('s.assignment_type === "regular"') &&
+    clerkRecipients.includes("regularCount === 1"),
   true,
 );
 
