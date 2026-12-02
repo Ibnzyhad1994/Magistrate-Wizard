@@ -4,7 +4,7 @@ export function SessionIdleWarning({ onContinue }: { onContinue: () => void }) {
   return (
     // The canvas underneath keeps the warning wash opaque over the page.
     <div
-      className="fixed inset-x-0 top-[calc(68px+env(safe-area-inset-top,0px))] z-50 border-b border-warning/40 bg-background text-sm text-foreground max-md:text-xs"
+      className="fixed inset-x-0 top-[calc(68px+env(safe-area-inset-top,0px)+var(--offline-banner-h))] z-50 border-b border-warning/40 bg-background text-sm text-foreground max-md:text-xs"
       role="status"
     >
       <div className="flex items-center justify-between gap-3 bg-warning/10 px-4 py-2">

@@ -38,6 +38,19 @@ import {
 } from "@/lib/offline/judgment-drafts-runtime";
 
 let flushing = false;
+// Settles when the running flush has written back what is left of its
+// snapshot. Every outbox writer waits for it (see waitForFlush).
+let flushSettled: Promise<void> = Promise.resolve();
+
+/**
+ * The flush reads the outbox, waits on the network, then writes back what
+ * is left of what it read. A job written to the outbox during that wait
+ * would be overwritten by that write and never sent, so every writer waits
+ * here and then reads and writes the outbox with no await in between.
+ */
+const waitForFlush = async () => {
+  while (flushing) await flushSettled;
+};
 let sessionToastAt = 0;
 
 export const currentProfileId = async (): Promise<string | null> => {
@@ -121,6 +134,7 @@ export const enqueueQueuedCreate = async (input: {
 }) => {
   const profileId = await currentProfileId();
   if (!profileId) throw new Error("You need to be signed in to save a hearing.");
+  await waitForFlush();
   const id = makeLocalEventId();
   const jobs = enqueueCreate(getOutboxJobs(profileId), {
     kind: "create",
@@ -148,6 +162,7 @@ export const enqueueQueuedMatterPatch = async (input: {
 }) => {
   const profileId = await currentProfileId();
   if (!profileId) throw new Error("You need to be signed in to save a change.");
+  await waitForFlush();
   const jobs = enqueueMatterPatch(getOutboxJobs(profileId), input);
   await setOutboxJobs(profileId, jobs);
 };
@@ -162,6 +177,7 @@ export const enqueueQueuedNextDate = async (input: {
 }) => {
   const profileId = await currentProfileId();
   if (!profileId) throw new Error("You need to be signed in to set a next date.");
+  await waitForFlush();
   await setOutboxJobs(profileId, enqueueNextDate(getOutboxJobs(profileId), input));
 };
 
@@ -172,6 +188,7 @@ export const enqueueQueuedUpdate = async (input: {
 }) => {
   const profileId = await currentProfileId();
   if (!profileId) throw new Error("You need to be signed in to save a hearing.");
+  await waitForFlush();
   const cache = getProfileCache(profileId);
   const cached = cache.events[input.id];
   const createJob = getOutboxJobs(profileId).find(
@@ -226,6 +243,7 @@ export const discardFailedHearing = async (jobId: string) => {
 export const reapplyFailedJob = async (jobId: string) => {
   const profileId = await currentProfileId();
   if (!profileId) return;
+  await waitForFlush();
   const entry = getFailedJobs(profileId).find((item) => item.job.id === jobId);
   if (!entry || entry.reason !== "conflict") return;
   const job = { ...entry.job, baseUpdatedAt: null, attempts: 0 } as OutboxJob;
@@ -239,6 +257,7 @@ export const enqueueGooglePendingIfNeeded = async (eventId: string, matterId: st
   if (!isGoogleConnected(state)) return;
   const profileId = await currentProfileId();
   if (!profileId) return;
+  await waitForFlush();
   const jobs = enqueueGooglePending(getOutboxJobs(profileId), {
     kind: "googlePending",
     id: eventId,
@@ -261,6 +280,10 @@ export const flushPendingHearings = async ({ background = false } = {}) => {
   const jobs = getOutboxJobs(profileId);
   if (jobs.length === 0) return { skipped: true as const };
   flushing = true;
+  let settle = () => {};
+  flushSettled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
   try {
     const wipesBefore = offlineWipeCount(profileId);
     const result = await flushOutbox(jobs, liveFlushDeps(), { countAttempts: !background });
@@ -298,6 +321,7 @@ export const flushPendingHearings = async ({ background = false } = {}) => {
     return result;
   } finally {
     flushing = false;
+    settle();
   }
 };
 

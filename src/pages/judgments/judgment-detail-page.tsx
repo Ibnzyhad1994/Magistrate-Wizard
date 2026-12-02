@@ -78,7 +78,6 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { SharingPanel } from "@/components/sharing/sharing-panel";
 import { JudgmentVersionHistory } from "@/pages/judgments/judgment-version-history";
-import { generateJudgmentPdf, judgmentPdfFileName } from "@/lib/export/judgment-pdf";
 
 /**
  * Runs the same deterministic extraction + tag-proposal pipeline the
@@ -172,6 +171,7 @@ export default function JudgmentDetailPage() {
   const autoClassify = useAutoClassifyJudgment(id ?? "", judgment?.category_id ?? null);
   const { data: documents } = useDocuments("judgment", id);
   const [contentDirty, setContentDirty] = useState(false);
+  const [fieldsDirty, setFieldsDirty] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
 
   async function runFromLatestDocument() {
@@ -219,7 +219,9 @@ export default function JudgmentDetailPage() {
   const canEdit = isDraft && isOwner;
   const categoryName = (categories ?? []).find((c) => c.id === judgment.category_id)?.name;
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    // jsPDF loads on the first export, not with the judgment.
+    const { generateJudgmentPdf, judgmentPdfFileName } = await import("@/lib/export/judgment-pdf");
     const doc = generateJudgmentPdf({
       title: judgment.title,
       caseNumber: judgment.case_number,
@@ -264,14 +266,18 @@ export default function JudgmentDetailPage() {
             <StickyNote className="h-4 w-4" />
             New bench note
           </Button>
-          <Button size="sm" variant="outline" onClick={handleExportPdf}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => handleExportPdf().catch((err) => toast.error(getErrorMessage(err)))}
+          >
             <FileDown className="h-4 w-4" />
             Export PDF
           </Button>
         </div>
 
         {isOwner ? (
-          <LifecycleBar judgment={judgment} contentDirty={contentDirty} />
+          <LifecycleBar judgment={judgment} contentDirty={contentDirty} fieldsDirty={fieldsDirty} />
         ) : (
           <p className="rounded-md border border-hairline bg-surface-1 px-3 py-2 text-xs text-muted-foreground hc:border-border">
             {isDraft
@@ -289,7 +295,7 @@ export default function JudgmentDetailPage() {
 
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
-            <FieldsCard judgment={judgment} isDraft={canEdit} />
+            <FieldsCard judgment={judgment} isDraft={canEdit} onDirtyChange={setFieldsDirty} />
           </div>
           <div className="space-y-3">
             {isOwner && <DiscoverabilityCard judgment={judgment} />}
@@ -340,10 +346,13 @@ export default function JudgmentDetailPage() {
 function LifecycleBar({
   judgment,
   contentDirty,
+  fieldsDirty,
 }: {
   judgment: { id: string; status: string };
   /** True while the Content editor below has unsaved text — see ContentCard's doc comment for why this is lifted up here. */
   contentDirty: boolean;
+  /** True while the Details form has unsaved edits; finalising would replace them with the saved values. */
+  fieldsDirty: boolean;
 }) {
   const navigate = useNavigate();
   const finalize = useFinalizeJudgment(judgment.id);
@@ -355,15 +364,19 @@ function LifecycleBar({
   const isDraft = judgment.status === "draft";
 
   return (
-    <div className="sticky top-[calc(68px+env(safe-area-inset-top)+var(--offline-banner-h))] z-20 flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-background/85 p-3 shadow-elevation-2 backdrop-blur-md hc:border-border hc:bg-background">
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-background/85 p-3 shadow-elevation-2 backdrop-blur-md hc:border-border hc:bg-background md:sticky md:top-[calc(68px+env(safe-area-inset-top)+var(--offline-banner-h))] md:z-20">
       {isDraft ? (
         <>
           <Button
             size="sm"
-            disabled={contentDirty}
+            disabled={contentDirty || fieldsDirty}
             onClick={() => setConfirmFinalize(true)}
             title={
-              contentDirty ? "Save your content first. See the Content card below." : undefined
+              contentDirty
+                ? "Save your content first. See the Content card below."
+                : fieldsDirty
+                  ? "Save your details first. See the Details card below."
+                  : undefined
             }
           >
             <Lock className="h-4 w-4" />
@@ -381,7 +394,9 @@ function LifecycleBar({
           <p className="text-xs text-muted-foreground">
             {contentDirty
               ? 'You have unsaved changes. Click "Save content" before finalising, or they\'ll be lost.'
-              : "Draft: you can edit everything. Finalising locks the main fields."}
+              : fieldsDirty
+                ? 'You have unsaved details. Click "Save details" before finalising, or they\'ll be lost.'
+                : "Draft: you can edit everything. Finalising locks the main fields."}
           </p>
         </>
       ) : (
@@ -441,6 +456,7 @@ function LifecycleBar({
 function FieldsCard({
   judgment,
   isDraft,
+  onDirtyChange,
 }: {
   judgment: {
     id: string;
@@ -451,6 +467,7 @@ function FieldsCard({
     citation: string | null;
   };
   isDraft: boolean;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const updateFields = useUpdateJudgmentFields(judgment.id);
   const form = useForm<JudgmentFieldsFormValues>({
@@ -469,6 +486,12 @@ function FieldsCard({
     // whatever unrelated action just refreshed the data.
     resetOptions: { keepDirtyValues: true },
   });
+  const fieldsDirty = isDraft && form.formState.isDirty;
+
+  useEffect(() => {
+    onDirtyChange(fieldsDirty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onDirtyChange is a stable setState from the parent
+  }, [fieldsDirty]);
 
   async function onSubmit(values: JudgmentFieldsFormValues) {
     try {
@@ -961,6 +984,7 @@ function ContentCard({
             content={draft.initial}
             editable={isDraft && !draft.locked}
             placeholder="Write the judgment…"
+            ariaLabel="Judgment text"
             onChange={draft.onChange}
             toolbarExtra={({ insertText }) => <QuickCodeInsert onInsert={insertText} />}
           />

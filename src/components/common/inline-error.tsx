@@ -24,6 +24,7 @@ export function InlineError({ error, onRetry, className, bare = false }: InlineE
 
   return (
     <div
+      role="alert"
       className={cn(
         // The same shape as EmptyState: rounded-md, a 32px icon.
         "flex flex-col items-center justify-center gap-2 rounded-md px-6 py-10 text-center",

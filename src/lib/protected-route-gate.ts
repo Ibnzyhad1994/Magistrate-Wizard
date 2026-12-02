@@ -3,7 +3,7 @@ import type { UserRole } from "@/lib/constants";
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "locked";
 
 export type ProtectedRouteGate =
-  "loading" | "login" | "unauthorized" | "pending-clerk" | "pending-magistrate" | "ok";
+  "loading" | "login" | "unauthorized" | "pending-clerk" | "pending-magistrate" | "error" | "ok";
 
 /**
  * Pure gate for ProtectedRoute. Session can restore before the profile
@@ -36,7 +36,10 @@ export function resolveProtectedRouteGate(args: {
   hasApprovedClerkCourt?: boolean;
   requireApprovedMagistrateCourt?: boolean;
   hasApprovedMagistrateCourt?: boolean;
+  /** The approved-court check failed, or is paused offline, with no answer to fall back on. */
+  approvalCheckFailed?: boolean;
 }): ProtectedRouteGate {
+  const waitForApproval = args.approvalCheckFailed ? "error" : "loading";
   if (args.status === "loading") return "loading";
   if (args.status === "unauthenticated") return "login";
   // Idle/JWT lock keeps the current route mounted so drafts survive.
@@ -45,12 +48,45 @@ export function resolveProtectedRouteGate(args: {
     if (!args.allowedRoles.includes(args.profile.role)) return "unauthorized";
   }
   if (args.requireApprovedClerkCourt && args.profile?.role === "clerk") {
-    if (args.hasApprovedClerkCourt === undefined) return "loading";
+    if (args.hasApprovedClerkCourt === undefined) return waitForApproval;
     if (!args.hasApprovedClerkCourt) return "pending-clerk";
   }
   if (args.requireApprovedMagistrateCourt && args.profile?.role === "magistrate") {
-    if (args.hasApprovedMagistrateCourt === undefined) return "loading";
+    if (args.hasApprovedMagistrateCourt === undefined) return waitForApproval;
     if (!args.hasApprovedMagistrateCourt) return "pending-magistrate";
   }
   return "ok";
+}
+
+type ApprovalKind = "clerk" | "magistrate";
+const approvalKey = (kind: ApprovalKind, profileId: string) =>
+  `magistrate-wizard-approved-court:${kind}:${profileId}`;
+
+/**
+ * The last answer to the approved-court check on this device, so a cold
+ * start offline (or on a failing link) opens the workspace, and its cached
+ * docket, instead of waiting on a query that cannot finish. It is only a
+ * starting value: the check still runs, and RLS stays the real boundary.
+ */
+export function readLastApproval(kind: ApprovalKind, profileId: string | undefined) {
+  if (!profileId) return undefined;
+  try {
+    const value = localStorage.getItem(approvalKey(kind, profileId));
+    return value === null ? undefined : value === "true";
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberApproval(
+  kind: ApprovalKind,
+  profileId: string | undefined,
+  value: boolean,
+) {
+  if (!profileId) return;
+  try {
+    localStorage.setItem(approvalKey(kind, profileId), String(value));
+  } catch {
+    // Private mode or blocked storage: the check simply runs every start.
+  }
 }

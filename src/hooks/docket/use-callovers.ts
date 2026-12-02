@@ -264,7 +264,13 @@ export function useCalloverListedMatters(date: string | undefined, matterIds: re
   });
 }
 
-function invalidateSchedule(queryClient: ReturnType<typeof useQueryClient>) {
+/**
+ * Everything a change to a hearing date can move: callover sheets, the
+ * calendar, the board's next date, the matter's events, capacity and the
+ * dashboard. Shared by every scheduling write so none of them leaves a view
+ * showing the old date.
+ */
+export function invalidateSchedule(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: calloverKeys.all });
   void queryClient.invalidateQueries({ queryKey: ["calendar-events"] });
   void queryClient.invalidateQueries({ queryKey: ["docket-matters"] });

@@ -13,6 +13,8 @@ interface DateOnlyInputProps {
   id?: string;
   "aria-label"?: string;
   className?: string;
+  /** Which edge of the field the calendar lines up with; "end" for a field in a right-hand column. */
+  align?: "start" | "end";
 }
 
 const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -48,6 +50,7 @@ export function DateOnlyInput({
   disabled,
   id,
   className,
+  align = "start",
   ...aria
 }: DateOnlyInputProps) {
   const [text, setText] = useState(() => toDDMMYYYY(value));
@@ -158,7 +161,7 @@ export function DateOnlyInput({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((v) => !v)}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 lg:inset-y-auto lg:right-2 lg:top-1/2 lg:w-auto lg:-translate-y-1/2"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 lg:inset-y-auto lg:right-1 lg:top-1/2 lg:h-7 lg:w-7 lg:-translate-y-1/2"
           aria-label={open ? "Close calendar" : "Open calendar"}
           aria-expanded={open}
           aria-haspopup="dialog"
@@ -171,7 +174,12 @@ export function DateOnlyInput({
       )}
 
       {open && !disabled && (
-        <div className="absolute z-popover mt-1 w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-elevation-3">
+        <div
+          className={cn(
+            "absolute z-popover mt-1 w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-elevation-3",
+            align === "end" ? "right-0" : "left-0",
+          )}
+        >
           <div className="mb-2 flex items-center justify-between">
             <Button
               type="button"

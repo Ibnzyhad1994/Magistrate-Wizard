@@ -85,10 +85,7 @@ export function CreateCaseLawDialog({ open, onOpenChange }: CreateCaseLawDialogP
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="max-h-[70dvh] space-y-4 overflow-y-auto pr-1"
-          >
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
               control={form.control}
               name="case_name"
@@ -125,7 +122,7 @@ export function CreateCaseLawDialog({ open, onOpenChange }: CreateCaseLawDialogP
                 </FormItem>
               )}
             />
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="citation"
@@ -151,6 +148,7 @@ export function CreateCaseLawDialog({ open, onOpenChange }: CreateCaseLawDialogP
                         onChange={field.onChange}
                         onBlur={field.onBlur}
                         aria-label="Decided date"
+                        align="end"
                       />
                     </FormControl>
                     <FormMessage />
@@ -158,7 +156,7 @@ export function CreateCaseLawDialog({ open, onOpenChange }: CreateCaseLawDialogP
                 )}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="court"

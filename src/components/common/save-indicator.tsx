@@ -17,45 +17,37 @@ interface SaveIndicatorProps {
  * same states/copy instead of re-inventing "Saving…"/"Saved" text.
  */
 export function SaveIndicator({ state, onRetry, className }: SaveIndicatorProps) {
-  if (state === "idle") return null;
-
-  if (state === "saving") {
-    return (
-      <span
-        className={`flex items-center gap-1.5 text-xs text-muted-foreground ${className ?? ""}`}
-      >
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Saving…
-      </span>
-    );
-  }
-
-  if (state === "saved") {
-    return (
-      <span
-        className={`flex items-center gap-1.5 text-xs text-muted-foreground ${className ?? ""}`}
-      >
-        <Check className="h-3.5 w-3.5 text-success" />
-        Saved
-      </span>
-    );
-  }
-
+  // One always-mounted live region, so "Saving…", "Saved" and "Save failed"
+  // are announced (WCAG 4.1.3); a region that mounts with its text is not.
   return (
-    <span className={`flex items-center gap-1.5 text-xs text-destructive-text ${className ?? ""}`}>
-      <AlertCircle className="h-3.5 w-3.5" />
-      Save failed
-      {onRetry && (
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          className="h-auto p-0 text-xs text-destructive-text underline"
-          onClick={onRetry}
-        >
-          Retry
-        </Button>
-      )}
+    <span role="status" className={className}>
+      {state === "saving" ? (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Saving…
+        </span>
+      ) : state === "saved" ? (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Check className="h-3.5 w-3.5 text-success" />
+          Saved
+        </span>
+      ) : state === "error" ? (
+        <span className="flex items-center gap-1.5 text-xs text-destructive-text">
+          <AlertCircle className="h-3.5 w-3.5" />
+          Save failed
+          {onRetry && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs text-destructive-text underline"
+              onClick={onRetry}
+            >
+              Retry
+            </Button>
+          )}
+        </span>
+      ) : null}
     </span>
   );
 }

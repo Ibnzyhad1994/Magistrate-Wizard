@@ -78,7 +78,7 @@ export function CreateJudgmentDialog({ open, onOpenChange }: CreateJudgmentDialo
                 </FormItem>
               )}
             />
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="case_number"
@@ -104,6 +104,7 @@ export function CreateJudgmentDialog({ open, onOpenChange }: CreateJudgmentDialo
                         onChange={field.onChange}
                         onBlur={field.onBlur}
                         aria-label="Judgment date"
+                        align="end"
                       />
                     </FormControl>
                     <FormMessage />
@@ -111,7 +112,7 @@ export function CreateJudgmentDialog({ open, onOpenChange }: CreateJudgmentDialo
                 )}
               />
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="court_name"

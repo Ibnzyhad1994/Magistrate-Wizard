@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { FileText, Upload, Trash2, Download, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HintTooltip } from "@/components/ui/tooltip";
@@ -17,7 +17,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { InlineError } from "@/components/common/inline-error";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { LoadingSpinner } from "@/components/common/loading-spinner";
-import { DocumentViewerDialog } from "@/components/common/document-viewer-dialog";
+import { LoadingRegion } from "@/components/common/loading-region";
 import {
   getDocumentDownloadUrl,
   useDeleteDocument,
@@ -31,6 +31,13 @@ import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 import { INGEST_FILE_ACCEPT } from "@/lib/ingest-source";
 import type { Document } from "@/types";
+
+// The viewer pulls in DOMPurify and the PDF viewer; fetch it on first open, not with the page.
+const DocumentViewerDialog = lazy(() =>
+  import("@/components/common/document-viewer-dialog").then((m) => ({
+    default: m.DocumentViewerDialog,
+  })),
+);
 
 interface DocumentsPanelProps {
   /** One of the approved polymorphic parent types (`documents_entity_type_check`, 0040/0055). */
@@ -88,6 +95,9 @@ export function DocumentsPanel({
   const [pendingDelete, setPendingDelete] = useState<Document | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
+  // Stays mounted after the first open so the dialog keeps its close animation.
+  const [viewerMounted, setViewerMounted] = useState(false);
+  if (viewingDoc && !viewerMounted) setViewerMounted(true);
   // Ruling/Judgment is a docket_matter-only concept (0074) — the type
   // picker only appears there, and always resets to the generic default
   // rather than silently remembering the last choice across uploads.
@@ -279,12 +289,25 @@ export function DocumentsPanel({
         }}
       />
 
-      <DocumentViewerDialog
-        document={viewingDoc}
-        open={!!viewingDoc}
-        onOpenChange={(open) => !open && setViewingDoc(null)}
-        onDownload={(d) => void handleDownload(d)}
-      />
+      {viewerMounted ? (
+        <Suspense
+          fallback={
+            <LoadingRegion
+              label="Opening document"
+              className="fixed inset-0 z-dialog grid place-items-center bg-black/80"
+            >
+              <LoadingSpinner />
+            </LoadingRegion>
+          }
+        >
+          <DocumentViewerDialog
+            document={viewingDoc}
+            open={!!viewingDoc}
+            onOpenChange={(open) => !open && setViewingDoc(null)}
+            onDownload={(d) => void handleDownload(d)}
+          />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

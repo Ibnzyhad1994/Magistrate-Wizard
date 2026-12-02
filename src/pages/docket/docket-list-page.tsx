@@ -286,7 +286,11 @@ export default function DocketListPage() {
     enabled: canCallover && !!selectedDate && scopeReady,
   });
   const daySheets = (allCallovers ?? []).filter((c) => c.callover_date === selectedDate);
-  const { data: coverUrls } = useSignedUrls((data ?? []).map((m) => m.cover_image_path));
+  // Covers appear only on the tiles view; the list (sheet or cards) shows none,
+  // so signing up to 100 paths there was a wasted request per search.
+  const { data: coverUrls } = useSignedUrls(
+    effectiveBrowseView === "list" ? [] : (data ?? []).map((m) => m.cover_image_path),
+  );
   const noCourts = !courtsPending && (myCourts?.length ?? 0) === 0;
 
   useEffect(() => {
@@ -481,22 +485,6 @@ export default function DocketListPage() {
 
       <DocketStageFilters filters={filters} onChange={setFilters} />
 
-      {bulkAllowed && selected.size > 0 && (
-        <div className="browse-bleed sticky bottom-0 z-30 mb-3 flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-background/90 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-md hc:border-border hc:bg-background">
-          <p className="text-sm text-foreground">
-            {selected.size === 1 ? "1 file selected" : `${selected.size} files selected`}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
-              Clear
-            </Button>
-            <Button size="sm" onClick={() => setBulkOpen(true)}>
-              Adjourn to…
-            </Button>
-          </div>
-        </div>
-      )}
-
       {isPending ? (
         effectiveBrowseView === "list" ? (
           isDesktop ? (
@@ -661,6 +649,23 @@ export default function DocketListPage() {
               ))}
             </TitleGallery>
           )}
+        </div>
+      )}
+
+      {/* After the list, so sticky bottom-0 keeps it pinned for the whole length of the board. */}
+      {bulkAllowed && selected.size > 0 && (
+        <div className="browse-bleed sticky bottom-0 z-30 mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-background/90 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-md hc:border-border hc:bg-background">
+          <p role="status" className="text-sm text-foreground">
+            {selected.size === 1 ? "1 file selected" : `${selected.size} files selected`}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+              Clear
+            </Button>
+            <Button size="sm" onClick={() => setBulkOpen(true)}>
+              Adjourn to…
+            </Button>
+          </div>
         </div>
       )}
 

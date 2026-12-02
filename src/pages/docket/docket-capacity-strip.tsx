@@ -133,13 +133,15 @@ function DayTile({
     ? `Capacity: ${worst.category_name} ${worst.scheduled_count} of ${worst.daily_capacity}`
     : null;
   const hint = capacityHint ? `${totalHint}. ${capacityHint}` : totalHint;
+  // The visible day number is replaced by aria-label, so the label carries the date itself.
+  const dayLabel = `${formatDate(date, { weekday: "long", day: "numeric", month: "long" })}${today ? ", today" : ""}`;
 
   const tile = (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={hint}
+      aria-label={`${dayLabel}. ${hint}`}
       className={cn(
         "relative flex w-full flex-col items-center justify-center gap-0.5 rounded-md border border-hairline text-xs tabular-nums transition-[background-color,box-shadow] duration-150 ease-out-expo hover:shadow-elevation-1 hc:border-border",
         size === "day" ? "h-24 sm:h-28" : "h-16 sm:h-20",

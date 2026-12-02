@@ -6,6 +6,7 @@ import { getErrorMessage } from "@/lib/utils";
 import { ConcurrentEditError, HEARING_CONFLICT_MESSAGE } from "@/lib/concurrency";
 import { isKnownOffline } from "@/lib/offline/is-queueable-error";
 import { enqueueQueuedNextDate } from "@/lib/offline/runtime";
+import { invalidateSchedule } from "@/hooks/docket/use-callovers";
 import type { Database } from "@/types/database.types";
 
 export const docketCapacityKeys = {
@@ -237,8 +238,7 @@ export function useScheduleDocketEventWithCapacity(matterId: string) {
     onSuccess: (result) => {
       if (result.status === "created") {
         toast.success("Event saved.");
-        void queryClient.invalidateQueries({ queryKey: ["docket-events", matterId] });
-        void queryClient.invalidateQueries({ queryKey: ["docket-capacity-snapshot"] });
+        invalidateSchedule(queryClient);
       }
     },
     meta: { silent: true },
@@ -304,18 +304,14 @@ export function useSetDocketMatterNextDate() {
       if (!row) throw new Error("No response from the scheduling function.");
       return row;
     },
-    onSuccess: (result, variables) => {
+    onSuccess: (result) => {
       if (result.status === "queued") {
         toast.success("Next date saved on this device, not yet synced.");
         return;
       }
       if (result.status === "created") {
         toast.success("Next date saved.");
-        void queryClient.invalidateQueries({ queryKey: ["docket-matters"] });
-        void queryClient.invalidateQueries({
-          queryKey: ["docket-events", variables.docketMatterId],
-        });
-        void queryClient.invalidateQueries({ queryKey: ["docket-capacity-snapshot"] });
+        invalidateSchedule(queryClient);
       }
     },
     meta: { silent: true },
@@ -371,9 +367,7 @@ export function useBulkSetNextDate() {
       return outcomes;
     },
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["docket-matters"] });
-      void queryClient.invalidateQueries({ queryKey: ["docket-events"] });
-      void queryClient.invalidateQueries({ queryKey: ["docket-capacity-snapshot"] });
+      invalidateSchedule(queryClient);
     },
     meta: { silent: true },
   });
