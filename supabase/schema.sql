@@ -271,6 +271,14 @@ begin
     raise exception 'An administrator cannot directly self-assign a primary court. Submit a court assignment request and have another administrator approve it, or -- only if you are the sole active administrator -- use the explicit bootstrap self-approval exception.';
   end if;
 
+  -- 0234: as admin_seat_magistrate_at_court checks.
+  if not exists (
+    select 1 from public.profiles
+    where id = p_profile_id and role in ('magistrate', 'admin')
+  ) then
+    raise exception 'Only a magistrate (or administrator) can be seated at a court';
+  end if;
+
   begin
     insert into public.magistrate_courts (profile_id, court_id, assignment_type)
     values (p_profile_id, p_court_id, p_assignment_type)
@@ -477,6 +485,11 @@ begin
   v_type := coalesce(nullif(trim(p_assignment_type), ''), 'regular');
   if v_type not in ('regular', 'acting', 'relief', 'other') then
     raise exception 'Invalid assignment type';
+  end if;
+
+  -- 0234: the 0110 rule admin_assign_magistrate_court already enforces.
+  if v_type = 'regular' and p_profile_id = (select auth.uid()) then
+    raise exception 'An administrator cannot directly self-assign a primary court. Submit a court assignment request and have another administrator approve it, or -- only if you are the sole active administrator -- use the explicit bootstrap self-approval exception.';
   end if;
 
   v_resolution := nullif(trim(coalesce(p_if_occupied, '')), '');
@@ -1400,9 +1413,12 @@ CREATE OR REPLACE FUNCTION "public"."can_attach_preview_derivative"("p_source_do
         or (d.entity_type = 'docket_matter' and public.can_view_docket_matter(d.entity_id))
         or (d.entity_type = 'judgment' and public.can_view_judgment(d.entity_id))
         or (d.entity_type = 'case_law' and public.can_view_case_law(d.entity_id))
-        or (d.entity_type = 'quick_code' and exists (select 1 from public.quick_codes qc where qc.id = d.entity_id))
-        or (d.entity_type = 'bench_note' and exists (select 1 from public.bench_notes bn where bn.id = d.entity_id))
-        or (d.entity_type = 'case' and exists (select 1 from public.cases c where c.id = d.entity_id))
+        or (d.entity_type = 'quick_code' and exists (
+          select 1 from public.quick_codes qc
+          where qc.id = d.entity_id and qc.owner_id = (select auth.uid())
+        ))
+        or (d.entity_type = 'bench_note' and public.user_can_access_bench_note(d.entity_id))
+        or (d.entity_type = 'case' and public.user_can_access_case(d.entity_id))
         or (d.entity_type = 'statute' and public.can_view_statute(d.entity_id))
       )
   );
@@ -2378,6 +2394,32 @@ COMMENT ON FUNCTION "public"."clerk_profiles_for_review"("p_profile_ids" "uuid"[
 
 
 
+CREATE OR REPLACE FUNCTION "public"."comments_guard"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  if (new.case_id is distinct from old.case_id
+      or new.bench_note_id is distinct from old.bench_note_id
+      or new.author_id is distinct from old.author_id
+      or new.created_at is distinct from old.created_at)
+    and current_user in ('anon', 'authenticated', 'service_role')
+  then
+    raise exception 'A comment stays on the case or bench note it was written on, under its author''s name; only its text can change.'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."comments_guard"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."comments_guard"() IS 'BEFORE UPDATE on comments (0233): refuses a change to case_id, bench_note_id, author_id or created_at from anon, authenticated or the service role, administrators included, so a comment cannot be moved to a parent its author cannot open or re-attributed. Only the text changes.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."correct_unassigned_account_type"("p_profile_id" "uuid", "p_new_role" "public"."user_role", "p_reason" "text") RETURNS "public"."user_role"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2762,19 +2804,20 @@ begin
     raise exception 'Access request not found';
   end if;
 
+  -- 0235: check the caller before returning a decided request.
+  if not (
+    (select public.can_manage_clerk_access(v_request.court_id))
+    or (select public.is_admin())
+  ) then
+    raise exception 'You are not currently authorized to review access requests for this court';
+  end if;
+
   if v_request.status in ('approved', 'rejected') then
     return v_request;
   end if;
 
   if v_request.status <> 'pending' then
     raise exception 'This request is no longer pending (status: %)', v_request.status;
-  end if;
-
-  if not (
-    (select public.can_manage_clerk_access(v_request.court_id))
-    or (select public.is_admin())
-  ) then
-    raise exception 'You are not currently authorized to review access requests for this court';
   end if;
 
   if p_decision = 'approved' then
@@ -3722,6 +3765,12 @@ begin
   if uid is null then
     raise exception 'Not authenticated';
   end if;
+  -- 0235: RLS refuses a deactivated account everywhere; this function
+  -- bypasses RLS, so it refuses one itself.
+  if not (select public.is_active_account()) then
+    raise exception 'This account is deactivated'
+      using errcode = '42501';
+  end if;
 
   select lower(p.email) into v_email from public.profiles p where p.id = uid;
 
@@ -4004,6 +4053,12 @@ begin
     'download_my_data'
   ) then
     raise exception 'Unknown rate-limited RPC';
+  end if;
+  -- 0235: a client can call this directly, so it must not choose its own
+  -- window (a one-second window deleted the current one-minute bucket).
+  if p_window_seconds <> 60
+     or p_max <> (case when p_rpc = 'download_my_data' then 5 else 60 end) then
+    raise exception 'Invalid rate limit arguments';
   end if;
 
   v_window := to_timestamp(
@@ -7186,12 +7241,13 @@ begin
     raise exception 'Court assignment not found';
   end if;
 
-  if v_row.ended_at is not null then
-    return v_row;
-  end if;
-
+  -- 0235: check the caller before returning an ended assignment.
   if not (v_row.profile_id = (select auth.uid()) or (select public.is_admin())) then
     raise exception 'You are not authorized to end this court assignment';
+  end if;
+
+  if v_row.ended_at is not null then
+    return v_row;
   end if;
 
   update public.magistrate_courts
@@ -7907,12 +7963,13 @@ begin
     raise exception 'Clerk court assignment not found';
   end if;
 
-  if v_row.ended_at is not null then
-    return v_row;
-  end if;
-
+  -- 0235: check the caller before returning an ended assignment.
   if not ((select public.can_manage_clerk_access(v_row.court_id)) or (select public.is_admin())) then
     raise exception 'You are not currently authorized to revoke clerk access for this court';
+  end if;
+
+  if v_row.ended_at is not null then
+    return v_row;
   end if;
 
   update public.clerk_courts
@@ -9224,6 +9281,11 @@ begin
   end if;
   if not (select public.is_admin()) then
     raise exception 'Only an active administrator can transfer a judgment'
+      using errcode = '42501';
+  end if;
+  -- 0234: an administrator never becomes the owner, so never reads it.
+  if p_to_profile_id = v_actor then
+    raise exception 'An administrator cannot transfer a judgment to themselves'
       using errcode = '42501';
   end if;
   if v_reason is null then
@@ -12726,6 +12788,10 @@ CREATE OR REPLACE TRIGGER "clerk_access_requests_notify_trigger" AFTER INSERT OR
 
 
 
+CREATE OR REPLACE TRIGGER "comments_guard_trigger" BEFORE UPDATE ON "public"."comments" FOR EACH ROW EXECUTE FUNCTION "public"."comments_guard"();
+
+
+
 CREATE OR REPLACE TRIGGER "docket_callover_items_record_guard_trigger" BEFORE INSERT OR DELETE OR UPDATE ON "public"."docket_callover_items" FOR EACH ROW EXECUTE FUNCTION "public"."docket_callover_items_record_guard"();
 
 
@@ -15400,6 +15466,12 @@ GRANT ALL ON FUNCTION "public"."clerk_access_requests_notify"() TO "service_role
 REVOKE ALL ON FUNCTION "public"."clerk_profiles_for_review"("p_profile_ids" "uuid"[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."clerk_profiles_for_review"("p_profile_ids" "uuid"[]) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."clerk_profiles_for_review"("p_profile_ids" "uuid"[]) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."comments_guard"() TO "anon";
+GRANT ALL ON FUNCTION "public"."comments_guard"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."comments_guard"() TO "service_role";
 
 
 
