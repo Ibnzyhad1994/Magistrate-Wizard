@@ -185,6 +185,12 @@ check(
   true,
 );
 
+// A network-exposed Vite server let a request run code on the machine
+// (GHSA-p4f5-76q4-ffq7), so both servers stay on loopback with no tunnel host.
+check("the dev server listens on loopback only", viteConfig.server?.host, "127.0.0.1");
+check("the preview server listens on loopback only", viteConfig.preview?.host, "127.0.0.1");
+check("no extra dev server hosts are allowed", viteConfig.server?.allowedHosts, undefined);
+
 // A page with no inline script must come back untouched, so the helper can
 // never quietly rewrite a CSP it had no reason to change.
 check(

@@ -36,6 +36,7 @@ coordinator fills in specifics per area; headline changes:
 
 ### Security
 
+- Vite 5.4.21 → 6.4.6 for GHSA-p4f5-76q4-ffq7 (a network-exposed dev server lets a request run code on the machine). `npm run dev` and `npm run preview` now listen on `127.0.0.1` only, and the Cloudflare tunnel host is no longer allowed by the dev server or its Google token proxy.
 - Migration 0154: profiles self-update now pins `court_id`, `is_active` and `email` (only admin RPCs move a user between courts); judgment lifecycle changes (`status`, `is_discoverable`) and deletes require the owner even with an edit share; PUBLIC EXECUTE revoked on six RPCs; audit hash chain serialised with an advisory lock; RPC rate limiter takes an allowlist; `source_url` columns must be http(s).
 - Edge functions verify the caller (`clerk-access-notify`: the request's clerk or an approver; `webhook-dispatch`: service role or `WEBHOOK_DISPATCH_SECRET`) and escape HTML in emails.
 - Electron 44 with an allowlisted `openExternal` and navigation guards; Android cleartext only for emulator hosts, `allowBackup` off; Google OAuth `state` nonce; `SafeExternalLink` for stored URLs; internal-path guard on notification links; global sign-out after password reset; Sentry PII scrubbing; CSV formula neutralisation; DOCX previews re-sanitised.
