@@ -9,7 +9,10 @@
  *   - the functions' supabase-js is the app's locked supabase-js;
  *   - package.json pins the supabase CLI exactly, and every workflow that
  *     runs `npx supabase` either installs it with npm ci first or names the
- *     pinned version, deploy-db.yml included (BE-03).
+ *     pinned version, deploy-db.yml included (BE-03);
+ *   - every third-party action a workflow uses is pinned to a full commit
+ *     SHA, the release workflows that hold signing secrets included, so a
+ *     moved or hijacked tag cannot change what CI runs (BE-22, R-01).
  *
  *   npm run test:pinned-versions
  */
@@ -111,6 +114,18 @@ for (const name of readdirSync(workflowsDir).filter((file) => file.endsWith(".ym
   const text = readFileSync(join(workflowsDir, "edge-functions.yml"), "utf8");
   const deno = /deno-version:\s*([^\s]+)/.exec(text)?.[1] ?? "";
   check("the Edge Functions workflow pins Deno exactly", EXACT.test(deno), true);
+}
+
+// ---------- workflow actions ----------
+// A tag (`@v4`) can be moved to any commit; only a 40-hex SHA is immutable.
+// Local reusable workflows (`./.github/...`) are part of this repository.
+for (const name of readdirSync(workflowsDir).filter((file) => file.endsWith(".yml"))) {
+  const text = readFileSync(join(workflowsDir, name), "utf8");
+  const unpinned = [...text.matchAll(/^\s*(?:-\s*)?uses:\s*["']?([^\s"'#]+)/gm)]
+    .map((match) => match[1])
+    .filter((ref) => !ref.startsWith("./"))
+    .filter((ref) => !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(ref));
+  check(`${name} pins every action to a full commit SHA`, unpinned, []);
 }
 
 console.log(failures > 0 ? `\n${failures} failure(s).` : "\nAll pinned-version tests passed.");
