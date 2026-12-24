@@ -70,11 +70,12 @@ await setOutboxJobs(PROFILE, [
 ]);
 
 for (const outcome of ["fails", "succeeds"]) {
+  const aId = outcome === "fails" ? "local:a" : "local:a2";
   if (outcome === "succeeds") {
     await setOutboxJobs(PROFILE, [
       {
         kind: "create",
-        id: "local:a2",
+        id: aId,
         matterId: "mat-1",
         payload: payload("2026-10-22"),
         caseNumber: "GEO-2026-001",
@@ -122,7 +123,8 @@ for (const outcome of ["fails", "succeeds"]) {
   );
   check(
     `when A's send ${outcome}, A is ${outcome === "fails" ? "kept for the next retry" : "gone because it reached the server"}`,
-    left.some((id) => id.startsWith("local:a")),
+    // The exact id: B's is a random UUID, and one in sixteen also starts "local:a".
+    left.includes(aId),
     outcome === "fails",
   );
   check(
