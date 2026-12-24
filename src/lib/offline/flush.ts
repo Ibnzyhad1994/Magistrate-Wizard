@@ -1,5 +1,6 @@
 import type { TablesUpdate } from "@/types";
 import {
+  eventRowId,
   hasPendingDocketWrites,
   isLocalEventId,
   MAX_UNCLASSIFIED_ATTEMPTS,
@@ -17,7 +18,11 @@ import {
   isPermissionOrValidationError,
 } from "@/lib/offline/is-queueable-error";
 
-export type FlushInsertResult = { id: string };
+/**
+ * `alreadySavedAt` is set when an earlier send had saved this hearing and
+ * only its reply was lost: the row's `created_at`.
+ */
+export type FlushInsertResult = { id: string; alreadySavedAt?: string };
 
 export type GooglePushResult = { synced: boolean; skipped?: boolean };
 
@@ -25,7 +30,12 @@ export type GooglePushResult = { synced: boolean; skipped?: boolean };
 export type FlushUpdateResult = void | { conflict?: boolean };
 
 export type FlushDeps = {
-  insertEvent: (matterId: string, payload: HearingFields) => Promise<FlushInsertResult>;
+  /** `rowId` is the same on every send of one job, so a repeat cannot add a second hearing. */
+  insertEvent: (
+    matterId: string,
+    payload: HearingFields,
+    rowId: string,
+  ) => Promise<FlushInsertResult>;
   /**
    * Replays a coalesced board change. Same guarded UPDATE the online path
    * uses, so a row changed elsewhere reports a conflict rather than being
@@ -206,9 +216,24 @@ export const flushOutbox = async (
     const job = queue.shift() as OutboxJob;
     if (job.kind === "create") {
       try {
-        const inserted = await deps.insertEvent(job.matterId, job.payload);
+        const inserted = await deps.insertEvent(job.matterId, job.payload, eventRowId(job.id));
         insertedIds.push(inserted.id);
         queue = rewriteJobIds(queue, job.id, inserted.id);
+        if (inserted.alreadySavedAt && job.edited) {
+          // The saved copy may predate the edit, so send the edit as one.
+          // A new row's updated_at equals its created_at, so the usual
+          // guard reports a conflict if someone has changed it since.
+          queue.unshift({
+            kind: "update",
+            id: inserted.id,
+            matterId: job.matterId,
+            payload: job.payload,
+            caseNumber: job.caseNumber,
+            matterTitle: job.matterTitle,
+            baseUpdatedAt: inserted.alreadySavedAt,
+          });
+          continue;
+        }
         const google = await deps.pushGoogle(inserted.id);
         maybeGooglePending(remaining, inserted.id, job.matterId, google);
       } catch (error) {

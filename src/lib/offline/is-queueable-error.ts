@@ -72,6 +72,10 @@ export const isPermissionOrValidationError = (error: unknown): boolean => {
   return PERMISSION_MESSAGE.test(readMessage(error));
 };
 
+/** The insert was refused because a `docket_events` row with that id exists, and for no other clash. */
+export const isEventIdClash = (error: unknown): boolean =>
+  readCode(error) === "23505" && readMessage(error).includes('"docket_events_pkey"');
+
 export const isQueueableError = (
   error: unknown,
   online = typeof navigator === "undefined" ? true : navigator.onLine,

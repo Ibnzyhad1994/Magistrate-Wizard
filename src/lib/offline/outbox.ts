@@ -7,6 +7,12 @@ export const isLocalEventId = (id: string) => id.startsWith(LOCAL_EVENT_PREFIX);
 export const makeLocalEventId = (randomUuid = () => crypto.randomUUID()) =>
   `${LOCAL_EVENT_PREFIX}${randomUuid()}`;
 
+/**
+ * The `docket_events.id` a queued create is sent with: the job's own UUID,
+ * so sending the job again cannot add the hearing a second time.
+ */
+export const eventRowId = (localId: string) => localId.slice(LOCAL_EVENT_PREFIX.length);
+
 export type HearingFields = {
   scheduled_date: string;
   scheduled_time: string | null;
@@ -34,6 +40,11 @@ export type CreateOutboxJob = {
   payload: HearingFields;
   caseNumber: string;
   matterTitle: string;
+  /**
+   * Changed on this device after it was queued, so a copy that already
+   * reached the server may be missing the change.
+   */
+  edited?: boolean;
   /** Failed replays on an unrecognised error. Absent until the first one. */
   attempts?: number;
 };
@@ -201,6 +212,7 @@ export const enqueueUpdate = (
   );
   if (create) {
     create.payload = { ...create.payload, ...input.patch };
+    create.edited = true;
     if (input.caseNumber) create.caseNumber = input.caseNumber;
     if (input.matterTitle) create.matterTitle = input.matterTitle;
     return next;
@@ -338,6 +350,13 @@ export const dropJobById = (jobs: OutboxJob[], id: string, kind?: OutboxJob["kin
 
 const inRange = (date: string, from: string, to: string) => date >= from && date <= to;
 
+/**
+ * A create whose reply was lost is both queued and in the server's rows.
+ * It is one hearing, so it is shown once, under the server's id.
+ */
+const shownEventId = (job: CreateOutboxJob | UpdateOutboxJob, rows: Map<string, unknown>) =>
+  job.kind === "create" && rows.has(eventRowId(job.id)) ? eventRowId(job.id) : job.id;
+
 export const mergeCalendarRows = (
   rows: CalendarMergeRow[],
   jobs: OutboxJob[],
@@ -351,9 +370,10 @@ export const mergeCalendarRows = (
     // appearance and must not invent one.
     if (job.kind === "googlePending" || job.kind === "matterPatch" || job.kind === "nextDate")
       continue;
+    const id = shownEventId(job, byId);
     if (job.kind === "create") {
-      byId.set(job.id, {
-        id: job.id,
+      byId.set(id, {
+        id,
         docket_matter_id: job.matterId,
         scheduled_date: job.payload.scheduled_date,
         scheduled_time: job.payload.scheduled_time,
@@ -408,9 +428,10 @@ export const mergeMatterEvents = (
     if (job.matterId !== matterId) continue;
     if (job.kind === "googlePending" || job.kind === "matterPatch" || job.kind === "nextDate")
       continue;
+    const id = shownEventId(job, byId);
     const payload = job.payload;
-    byId.set(job.id, {
-      id: job.id,
+    byId.set(id, {
+      id,
       docket_matter_id: matterId,
       ...payload,
       pending: true,
