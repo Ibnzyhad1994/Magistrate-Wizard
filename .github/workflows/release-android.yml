@@ -55,6 +55,9 @@ jobs:
         run: npm run build
 
       - name: Sync Capacitor Android platform
+        env:
+          # Turns off capacitor.config.ts's development transport settings.
+          NODE_ENV: production
         run: npx cap sync android
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1

@@ -47,6 +47,17 @@ check(
   capacitor.includes('process.env.NODE_ENV !== "production"'),
   true,
 );
+// release-android.yml: the config reads NODE_ENV when cap runs, so each step
+// that runs it must set production itself (GitHub does not set NODE_ENV).
+const capSteps = read(".github/workflows/release-android.yml")
+  .split(/^ {6}- /m)
+  .slice(1)
+  .filter((step) => /^\s*(?:run:\s*)?npx cap\s/m.test(step));
+check(
+  "release-android: every step that runs cap sets NODE_ENV=production",
+  capSteps.map((step) => /^ {8}env:\n(?: {10}.*\n)*? {10}NODE_ENV: production$/m.test(step)),
+  [true],
+);
 check("capacitor: androidScheme stays https", /androidScheme:\s*"https"/.test(capacitor), true);
 
 // AndroidManifest.xml
