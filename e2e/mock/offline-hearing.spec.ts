@@ -168,7 +168,7 @@ test("a board change made with no network is queued and sent later", async ({
   backend,
 }) => {
   const sent = () => backend.requests.filter((r) => r.startsWith("PATCH /rest/v1/docket_matters"));
-  const banner = page.getByText(/not yet synced/);
+  const banner = page.getByText(/1 pending\./);
   const outcome = page.getByRole("button", { name: /^Outcome:/ });
   await page.goto("/docket?view=list");
   await settle(page);
