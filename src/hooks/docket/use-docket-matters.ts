@@ -267,6 +267,7 @@ export function useDocketMatterBoard(
 export function usePatchDocketProcedure() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: "always", // as useCreateDocketEvent
     mutationFn: async ({
       id,
       values,

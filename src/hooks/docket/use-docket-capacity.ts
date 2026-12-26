@@ -272,6 +272,7 @@ export interface SetNextDateInput {
 export function useSetDocketMatterNextDate() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: "always", // as useCreateDocketEvent
     mutationFn: async (input: SetNextDateInput): Promise<SetNextDateResult> => {
       // Queue rather than issue a request the browser will hold until the
       // network returns; offline the capacity check cannot run at all, so

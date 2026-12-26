@@ -4,7 +4,11 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import type { DocketEvent, TablesInsert, TablesUpdate } from "@/types";
 import { pushAfterLocalSave, syncDocketEventToGoogle } from "@/lib/google-calendar/sync";
-import { isQueueableError, MATTER_UNAVAILABLE_OFFLINE } from "@/lib/offline/is-queueable-error";
+import {
+  isKnownOffline,
+  isQueueableError,
+  MATTER_UNAVAILABLE_OFFLINE,
+} from "@/lib/offline/is-queueable-error";
 import {
   currentProfileId,
   enqueueGooglePendingIfNeeded,
@@ -131,20 +135,14 @@ export function useDocketEvents(matterId: string | undefined) {
 export function useCreateDocketEvent(matterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Without this, a save made after the browser reports it is offline is
+    // paused by TanStack Query before mutationFn runs, so it never queues.
+    networkMode: "always",
     mutationFn: async (values: Omit<TablesInsert<"docket_events">, "docket_matter_id">) => {
       // Chosen before the first send: if only the reply is lost, the queued
       // retry carries the same id and cannot add the hearing again.
       const localId = makeLocalEventId();
-      try {
-        const { data, error } = await supabase
-          .from("docket_events")
-          .insert({ ...values, id: eventRowId(localId), docket_matter_id: matterId })
-          .select()
-          .single();
-        if (error) throw error;
-        return { row: data, queued: false as const };
-      } catch (error) {
-        if (!isQueueableError(error)) throw error;
+      const queueHearing = async () => {
         const profileId = await currentProfileId();
         const cache = getProfileCache(profileId ?? undefined);
         const matter = cache.matters[matterId];
@@ -160,6 +158,19 @@ export function useCreateDocketEvent(matterId: string) {
           row: syntheticDocketEvent(localId, matterId, profileId ?? "", payload),
           queued: true as const,
         };
+      };
+      if (isKnownOffline()) return queueHearing();
+      try {
+        const { data, error } = await supabase
+          .from("docket_events")
+          .insert({ ...values, id: eventRowId(localId), docket_matter_id: matterId })
+          .select()
+          .single();
+        if (error) throw error;
+        return { row: data, queued: false as const };
+      } catch (error) {
+        if (!isQueueableError(error)) throw error;
+        return queueHearing();
       }
     },
     onSuccess: (result) => {
@@ -189,6 +200,7 @@ export function useCreateDocketEvent(matterId: string) {
 export function useUpdateDocketEvent(matterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: "always", // as useCreateDocketEvent
     mutationFn: async ({
       id,
       values,
@@ -198,17 +210,7 @@ export function useUpdateDocketEvent(matterId: string) {
       values: TablesUpdate<"docket_events">;
       expectedUpdatedAt?: string | null;
     }) => {
-      try {
-        let query = supabase.from("docket_events").update(values).eq("id", id);
-        if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
-        const { data, error } = await query.select().maybeSingle();
-        if (error) throw error;
-        if (data) return { row: data, queued: false as const };
-        if (!expectedUpdatedAt) {
-          throw new Error("This hearing could not be found, or you no longer have access to it.");
-        }
-      } catch (error) {
-        if (!isQueueableError(error)) throw error;
+      const queueEdit = async () => {
         const patch = {
           ...(values.scheduled_date !== undefined ? { scheduled_date: values.scheduled_date } : {}),
           ...(values.scheduled_time !== undefined ? { scheduled_time: values.scheduled_time } : {}),
@@ -253,6 +255,20 @@ export function useUpdateDocketEvent(matterId: string) {
           ),
           queued: true as const,
         };
+      };
+      if (isKnownOffline()) return queueEdit();
+      try {
+        let query = supabase.from("docket_events").update(values).eq("id", id);
+        if (expectedUpdatedAt) query = query.eq("updated_at", expectedUpdatedAt);
+        const { data, error } = await query.select().maybeSingle();
+        if (error) throw error;
+        if (data) return { row: data, queued: false as const };
+        if (!expectedUpdatedAt) {
+          throw new Error("This hearing could not be found, or you no longer have access to it.");
+        }
+      } catch (error) {
+        if (!isQueueableError(error)) throw error;
+        return queueEdit();
       }
       throw new ConcurrentEditError(HEARING_CONFLICT_MESSAGE);
     },
