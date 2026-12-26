@@ -113,6 +113,10 @@ export const MATTER_UNAVAILABLE_OFFLINE =
  * browser is certain there is no network. `true` means only "an interface
  * is up", so it is never treated as proof of reachability — that case
  * still goes through the normal attempt-then-classify path.
+ *
+ * A mutation that calls this needs `networkMode: "always"`. TanStack Query
+ * otherwise pauses it, before mutationFn runs, once the browser has fired
+ * `offline`, and this check is never reached.
  */
 export const isKnownOffline = (
   online = typeof navigator === "undefined" ? true : navigator.onLine,
