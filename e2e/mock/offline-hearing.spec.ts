@@ -22,6 +22,9 @@ async function hearingsTable(context: BrowserContext) {
     const one = (request.headers()["accept"] ?? "").includes("vnd.pgrst.object");
     if (request.method() !== "POST") {
       const rows = id ? table.rows.filter((row) => row.id === id) : table.rows;
+      if (request.method() === "PATCH") {
+        for (const row of rows) Object.assign(row, request.postDataJSON());
+      }
       return route.fulfill({ headers, json: one ? rows[0] : rows });
     }
     const body = request.postDataJSON() as Row;
@@ -44,9 +47,10 @@ async function openMatter(page: Page) {
   await settle(page);
 }
 
-async function recordHearing(page: Page) {
+async function recordHearing(page: Page, nextDate?: string) {
   await page.getByRole("button", { name: "Record hearing progress" }).click();
   await page.getByLabel(/Proceedings notes/).fill("Two witnesses heard.");
+  if (nextDate) await page.getByLabel("Next date", { exact: true }).fill(nextDate);
   await page.getByRole("button", { name: "Record progress" }).click();
 }
 
@@ -107,4 +111,74 @@ test("a hearing whose online save lost its reply is saved once", async ({ page, 
   table.link = "up";
   await reconnect(page);
   await expectSavedOnce(page, table);
+});
+
+/**
+ * Here the browser itself reports no network (`navigator.onLine` is false),
+ * unlike "down" above, where it believes it is connected and requests fail.
+ */
+test("a hearing and next date recorded with no network survive closing the app", async ({
+  page,
+  context,
+  backend,
+}) => {
+  const table = await hearingsTable(context);
+  await openMatter(page);
+  await context.setOffline(true);
+  await recordHearing(page, "01/02/2027");
+  await expect(page.getByText("Saved on this device.")).toBeVisible();
+  await expect(page.getByText("Next date saved on this device, not yet synced.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(editButtons(page)).toHaveCount(1);
+  expect(table.rows).toHaveLength(0);
+
+  await page.close();
+  await context.setOffline(false);
+  const reopened = await context.newPage();
+  await openMatter(reopened);
+  await expectSavedOnce(reopened, table);
+  expect(table.rows[0]?.notes).toBe("Two witnesses heard.");
+  expect(backend.requests.filter((r) => r.includes("set_docket_matter_next_date"))).toHaveLength(1);
+});
+
+test("a hearing edited with no network keeps the edit and sends it later", async ({
+  page,
+  context,
+}) => {
+  const table = await hearingsTable(context);
+  await openMatter(page);
+  await recordHearing(page);
+  await expect(editButtons(page)).toHaveCount(1);
+  await context.setOffline(true);
+  await editButtons(page).click();
+  await page.getByLabel(/Proceedings notes/).fill("Three witnesses heard.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved on this device.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(table.rows[0]?.notes).toBe("Two witnesses heard.");
+
+  await context.setOffline(false);
+  await expect.poll(() => table.rows[0]?.notes).toBe("Three witnesses heard.");
+  await expectSavedOnce(page, table);
+});
+
+test("a board change made with no network is queued and sent later", async ({
+  page,
+  context,
+  backend,
+}) => {
+  const sent = () => backend.requests.filter((r) => r.startsWith("PATCH /rest/v1/docket_matters"));
+  const banner = page.getByText(/not yet synced/);
+  const outcome = page.getByRole("button", { name: /^Outcome:/ });
+  await page.goto("/docket?view=list");
+  await settle(page);
+  await context.setOffline(true);
+  await outcome.first().click();
+  await page.getByRole("menuitemradio", { name: "Completed" }).click();
+  await expect(banner).toBeVisible();
+  expect(sent()).toHaveLength(0);
+
+  await context.setOffline(false);
+  await expect.poll(() => sent().length).toBe(1);
+  await expect(banner).toHaveCount(0);
 });
