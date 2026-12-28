@@ -77,19 +77,26 @@ export interface BenchMember {
 /**
  * The court's bench now: active people with an open magistrate assignment
  * there, the only valid targets of a judgment transfer. Administrator-only
- * (it reads other people's assignments and names).
+ * (it reads other people's assignments and names). The administrator
+ * themselves is left out even when they sit there: a judgment is never
+ * transferred to its transferring administrator (0234, ADR 0011).
  */
 export function useCourtBench(courtId: string | null) {
   return useQuery({
     queryKey: courtHandoverKeys.bench(courtId ?? ""),
     queryFn: async (): Promise<BenchMember[]> => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       const { data: seats, error } = await supabase
         .from("magistrate_courts")
         .select("profile_id")
         .eq("court_id", courtId as string)
         .is("ended_at", null);
       if (error) throw error;
-      const ids = [...new Set((seats ?? []).map((seat) => seat.profile_id))];
+      const ids = [...new Set((seats ?? []).map((seat) => seat.profile_id))].filter(
+        (profileId) => profileId !== user?.id,
+      );
       if (ids.length === 0) return [];
       const { data: people, error: peopleError } = await supabase
         .from("profiles")
