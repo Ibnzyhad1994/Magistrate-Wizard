@@ -98,14 +98,15 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
     const [internal, setInternal] = React.useState(String(defaultValue ?? ""));
     const current = isControlled ? String(value) : internal;
     const selected = options.find((opt) => opt.value === current) ?? options[0];
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
+    React.useImperativeHandle(ref, () => triggerRef.current as HTMLButtonElement, []);
     const generatedId = React.useId();
     const triggerId = id ?? generatedId;
     // The listbox takes its name from the label, not from the button: inside
     // aria-labelledby a combobox stands for its value, never for its own name.
     const [labelId, setLabelId] = React.useState<string>();
     React.useLayoutEffect(() => {
-      const trigger = document.getElementById(triggerId) as HTMLButtonElement | null;
-      const label = trigger?.labels[0];
+      const label = triggerRef.current?.labels[0];
       if (label && !label.id) label.id = `${triggerId}-label`;
       setLabelId(label?.id);
     }, [triggerId]);
@@ -131,7 +132,7 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
             aria-required={required}
           >
             <button
-              ref={ref}
+              ref={triggerRef}
               type="button"
               id={triggerId}
               disabled={disabled}

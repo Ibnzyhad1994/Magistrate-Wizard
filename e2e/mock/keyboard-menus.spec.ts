@@ -141,7 +141,12 @@ test.describe("Select", () => {
   });
 
   test("says when it is invalid", async ({ page }) => {
-    await open(page, "/docket?new=1");
+    // Not open(): the dialog hides the page's heading as soon as it is up.
+    await page.goto("/docket?new=1");
+    await expect(page.getByRole("dialog", { name: "New docket matter" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await settle(page);
     const classification = page.getByRole("combobox", { name: "Matter classification" });
     await expect(classification).toHaveAttribute("aria-invalid", "false");
     await page.getByRole("button", { name: "Create matter" }).click();
