@@ -4754,6 +4754,7 @@ export type Database = {
           p_event_type?: string
           p_expected_updated_at?: string
           p_location?: string
+          p_new_event_id?: string
           p_notes?: string
           p_orders_made_at_event?: string
           p_outcome_at_event?: string

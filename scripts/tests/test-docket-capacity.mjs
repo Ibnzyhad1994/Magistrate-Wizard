@@ -24,12 +24,15 @@ const capacitySql = readFileSync(
   join(__dirname, "../../supabase/migrations/0163_docket_scheduling_capacity_presiding.sql"),
   "utf8",
 );
+const scheduleSql = readFileSync(
+  join(__dirname, "../../supabase/migrations/0237_schedule_docket_event_repeat_safe.sql"),
+  "utf8",
+);
 /** The text of one `create ... function public.<name>` up to its `comment on function`. */
 const functionSql = (name) => {
-  const start = capacitySql.search(
-    new RegExp(`create (or replace )?function public\\.${name}\\(`, "i"),
-  );
-  return capacitySql.slice(start, capacitySql.indexOf(`comment on function public.${name}`, start));
+  const sql = name === "schedule_docket_event_with_capacity" ? scheduleSql : capacitySql;
+  const start = sql.search(new RegExp(`create (or replace )?function public\\.${name}\\(`, "i"));
+  return sql.slice(start, sql.indexOf(`comment on function public.${name}`, start));
 };
 const snapshotSql = functionSql("get_docket_capacity_snapshot");
 const bookedCountSql = functionSql("docket_booked_count");

@@ -7991,7 +7991,7 @@ COMMENT ON FUNCTION "public"."run_scheduled_maintenance"() IS 'Daily in-app main
 
 
 
-CREATE OR REPLACE FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid" DEFAULT NULL::"uuid", "p_scheduled_time" time without time zone DEFAULT NULL::time without time zone, "p_event_type" "text" DEFAULT NULL::"text", "p_stage_at_event" "text" DEFAULT NULL::"text", "p_outcome_at_event" "text" DEFAULT NULL::"text", "p_orders_made_at_event" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_location" "text" DEFAULT NULL::"text", "p_event_status" "text" DEFAULT 'scheduled'::"text", "p_category_id" "uuid" DEFAULT NULL::"uuid", "p_acknowledge_override" boolean DEFAULT false, "p_override_reason" "text" DEFAULT NULL::"text", "p_expected_updated_at" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS TABLE("status" "text", "event_id" "uuid", "category_id" "uuid", "category_name" "text", "configured_capacity" integer, "scheduled_count" integer, "is_over_capacity" boolean)
+CREATE OR REPLACE FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid" DEFAULT NULL::"uuid", "p_scheduled_time" time without time zone DEFAULT NULL::time without time zone, "p_event_type" "text" DEFAULT NULL::"text", "p_stage_at_event" "text" DEFAULT NULL::"text", "p_outcome_at_event" "text" DEFAULT NULL::"text", "p_orders_made_at_event" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_location" "text" DEFAULT NULL::"text", "p_event_status" "text" DEFAULT 'scheduled'::"text", "p_category_id" "uuid" DEFAULT NULL::"uuid", "p_acknowledge_override" boolean DEFAULT false, "p_override_reason" "text" DEFAULT NULL::"text", "p_expected_updated_at" timestamp with time zone DEFAULT NULL::timestamp with time zone, "p_new_event_id" "uuid" DEFAULT NULL::"uuid") RETURNS TABLE("status" "text", "event_id" "uuid", "category_id" "uuid", "category_name" "text", "configured_capacity" integer, "scheduled_count" integer, "is_over_capacity" boolean)
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
@@ -8010,7 +8010,13 @@ declare
   v_old_updated_at timestamptz;
   v_is_adjournment boolean := false;
   v_adjourn_label text;
+  v_is_repeat boolean := false;
+  v_same_values boolean;
 begin
+  if p_event_id is not null and p_new_event_id is not null then
+    raise exception 'p_new_event_id is only for creating a Docket Event, not for editing one.';
+  end if;
+
   if p_event_id is not null then
     select ev0.docket_matter_id into v_matter_id
     from public.docket_events ev0
@@ -8051,11 +8057,48 @@ begin
     end if;
 
     v_is_adjournment := v_old_status = 'scheduled' and v_old_date is distinct from p_scheduled_date;
+  elsif p_new_event_id is not null then
+    -- 0237: an earlier send of this same create may already be saved. The
+    -- matter lock above means a simultaneous send has finished by now.
+    select
+      ev.presiding_magistrate_id,
+      (
+        ev.scheduled_date, ev.scheduled_time, ev.event_type, ev.stage_at_event,
+        ev.outcome_at_event, ev.orders_made_at_event, ev.notes, ev.location,
+        ev.event_status, ev.category_id
+      ) is not distinct from (
+        p_scheduled_date, p_scheduled_time, p_event_type, p_stage_at_event,
+        p_outcome_at_event, p_orders_made_at_event, p_notes, p_location,
+        p_event_status, p_category_id
+      )
+      -- An override reason that differs from the recorded one is a change too.
+      and not (
+        p_acknowledge_override
+        and exists (
+          select 1 from public.docket_capacity_overrides o where o.docket_event_id = ev.id
+        )
+        and not exists (
+          select 1 from public.docket_capacity_overrides o
+          where o.docket_event_id = ev.id
+            and o.reason is not distinct from nullif(btrim(coalesce(p_override_reason, '')), '')
+        )
+      )
+      into v_old_presiding, v_same_values
+    from public.docket_events ev
+    where ev.id = p_new_event_id and ev.docket_matter_id = v_matter_id;
+    v_is_repeat := found;
+
+    -- Never report success for values that were not written.
+    if v_is_repeat and v_same_values is not true then
+      return query select
+        'conflict'::text, p_new_event_id, p_category_id, null::text, null::integer, null::integer, false;
+      return;
+    end if;
   end if;
 
-  -- An in-place edit keeps its presiding magistrate; a new row gets the
-  -- one docket_events_guard() would give it.
-  if p_event_id is not null and not v_is_adjournment then
+  -- An in-place edit (or a repeated create) keeps its presiding magistrate;
+  -- a new row gets the one docket_events_guard() would give it.
+  if v_is_repeat or (p_event_id is not null and not v_is_adjournment) then
     v_presiding := v_old_presiding;
   else
     v_presiding := public.new_docket_event_presiding_magistrate(v_matter_id, p_event_id);
@@ -8076,7 +8119,9 @@ begin
 
     v_count := public.docket_booked_count(v_presiding, p_category_id, p_scheduled_date, v_matter_id);
 
-    if v_capacity is not null and v_count >= v_capacity and not p_acknowledge_override then
+    if v_capacity is not null and v_count >= v_capacity and not p_acknowledge_override
+      and not v_is_repeat
+    then
       return query select
         'capacity_reached'::text,
         null::uuid,
@@ -8120,20 +8165,30 @@ begin
       category_id = p_category_id
     where id = p_event_id
     returning id into v_event_id;
+  elsif v_is_repeat then
+    v_event_id := p_new_event_id;
   else
     insert into public.docket_events (
-      docket_matter_id, scheduled_date, scheduled_time, event_type,
+      id, docket_matter_id, scheduled_date, scheduled_time, event_type,
       stage_at_event, outcome_at_event, orders_made_at_event, notes,
       location, event_status, category_id, created_by, presiding_magistrate_id
     ) values (
-      v_matter_id, p_scheduled_date, p_scheduled_time, p_event_type,
+      coalesce(p_new_event_id, gen_random_uuid()), v_matter_id, p_scheduled_date, p_scheduled_time, p_event_type,
       p_stage_at_event, p_outcome_at_event, p_orders_made_at_event, p_notes,
       p_location, p_event_status, p_category_id, (select auth.uid()), v_presiding
     )
+    on conflict (id) do nothing
     returning id into v_event_id;
+
+    -- The id is taken by a hearing on another matter. The caller may have no
+    -- right to know that hearing, so say nothing about it.
+    if v_event_id is null then
+      raise exception 'This hearing could not be saved. Close this form and enter it again.'
+        using errcode = '22023';
+    end if;
   end if;
 
-  if v_will_count and v_capacity is not null and v_count >= v_capacity then
+  if v_will_count and v_capacity is not null and v_count >= v_capacity and not v_is_repeat then
     insert into public.docket_capacity_overrides (
       docket_event_id, docket_matter_id, category_id, magistrate_profile_id, overridden_by,
       scheduled_date, configured_capacity, scheduled_count_at_override, reason
@@ -8155,10 +8210,10 @@ end;
 $$;
 
 
-ALTER FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone) OWNER TO "postgres";
+ALTER FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone, "p_new_event_id" "uuid") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone) IS 'Capacity-aware create/update for a single Docket Event. Requires can_edit_docket_matter (0141). Locks the matter, then takes an advisory lock per presiding magistrate, category and date before counting with docket_booked_count (0163), so concurrent bookings cannot overbook. Capacity belongs to the hearing''s presiding magistrate: the existing one for an in-place edit, new_docket_event_presiding_magistrate() for a new row. With p_expected_updated_at, an edit of a hearing changed since it was read returns status conflict and writes nothing (0163). Changing the date of a still-scheduled event is an adjournment (0119): the original row stays on its date as completed with outcome_at_event stamped Adjourned to …, and a new row is inserted for the new date.';
+COMMENT ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone, "p_new_event_id" "uuid") IS 'Capacity-aware create/update for a single Docket Event. Requires can_edit_docket_matter (0141). Locks the matter, then takes an advisory lock per presiding magistrate, category and date before counting with docket_booked_count (0163), so concurrent bookings cannot overbook. Capacity belongs to the hearing''s presiding magistrate: the existing one for an in-place edit, new_docket_event_presiding_magistrate() for a new row. With p_expected_updated_at, an edit of a hearing changed since it was read returns status conflict and writes nothing (0163). Changing the date of a still-scheduled event is an adjournment (0119): the original row stays on its date as completed with outcome_at_event stamped Adjourned to …, and a new row is inserted for the new date. With p_new_event_id (0237), a create uses that id, so the same create sent again returns the hearing already saved and writes nothing, no second override record included; if the values differ from the saved hearing it returns status conflict and writes nothing. An id held by a hearing on another matter is refused.';
 
 
 
@@ -16196,9 +16251,9 @@ GRANT ALL ON FUNCTION "public"."run_scheduled_maintenance"() TO "service_role";
 
 
 
-REVOKE ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone) TO "service_role";
+REVOKE ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone, "p_new_event_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone, "p_new_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."schedule_docket_event_with_capacity"("p_docket_matter_id" "uuid", "p_scheduled_date" "date", "p_event_id" "uuid", "p_scheduled_time" time without time zone, "p_event_type" "text", "p_stage_at_event" "text", "p_outcome_at_event" "text", "p_orders_made_at_event" "text", "p_notes" "text", "p_location" "text", "p_event_status" "text", "p_category_id" "uuid", "p_acknowledge_override" boolean, "p_override_reason" "text", "p_expected_updated_at" timestamp with time zone, "p_new_event_id" "uuid") TO "service_role";
 
 
 

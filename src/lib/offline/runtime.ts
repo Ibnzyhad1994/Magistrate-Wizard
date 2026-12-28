@@ -7,7 +7,7 @@ import { syncDocketEventToGoogle } from "@/lib/google-calendar/sync";
 import { isGoogleConnected, loadGoogleCalendarState } from "@/lib/google-calendar/storage";
 import { flushOutbox } from "@/lib/offline/flush";
 import { createAutoSync } from "@/lib/offline/auto-sync";
-import { isKnownOffline } from "@/lib/offline/is-queueable-error";
+import { isEventIdClash, isKnownOffline } from "@/lib/offline/is-queueable-error";
 import {
   enqueueCreate,
   enqueueMatterPatch,
@@ -67,14 +67,25 @@ const invalidateHearingQueries = () => {
 };
 
 const liveFlushDeps = () => ({
-  insertEvent: async (matterId: string, payload: HearingFields) => {
+  insertEvent: async (matterId: string, payload: HearingFields, rowId: string) => {
     const { data, error } = await supabase
       .from("docket_events")
-      .insert({ ...payload, docket_matter_id: matterId })
+      .insert({ ...payload, id: rowId, docket_matter_id: matterId })
       .select("id")
       .single();
-    if (error) throw error;
-    return { id: data.id };
+    if (!error) return { id: data.id };
+    if (!isEventIdClash(error)) throw error;
+    // An earlier send of this same job may have been saved and only its
+    // reply lost. Believe that only once the row is seen on this matter.
+    const { data: saved, error: readError } = await supabase
+      .from("docket_events")
+      .select("id, created_at")
+      .eq("id", rowId)
+      .eq("docket_matter_id", matterId)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!saved) throw error;
+    return { id: saved.id, alreadySavedAt: saved.created_at };
   },
   updateEvent: async (id: string, payload: HearingFields, baseUpdatedAt?: string | null) => {
     // Same optimistic guard docket matters already use: the UPDATE only
@@ -127,6 +138,8 @@ const liveFlushDeps = () => ({
 });
 
 export const enqueueQueuedCreate = async (input: {
+  /** The id an earlier attempt was already sent under, so the retry is the same hearing. */
+  id?: string;
   matterId: string;
   payload: HearingFields;
   caseNumber: string;
@@ -135,7 +148,7 @@ export const enqueueQueuedCreate = async (input: {
   const profileId = await currentProfileId();
   if (!profileId) throw new Error("You need to be signed in to save a hearing.");
   await waitForFlush();
-  const id = makeLocalEventId();
+  const id = input.id ?? makeLocalEventId();
   const jobs = enqueueCreate(getOutboxJobs(profileId), {
     kind: "create",
     id,

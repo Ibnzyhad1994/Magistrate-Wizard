@@ -17,7 +17,7 @@ import {
   hearingFieldsFromEvent,
   listCachedMatterEvents,
 } from "@/lib/offline/docket-cache";
-import { mergeMatterEvents } from "@/lib/offline/outbox";
+import { eventRowId, makeLocalEventId, mergeMatterEvents } from "@/lib/offline/outbox";
 import { getProfileCache } from "@/lib/offline/store";
 import { seedMatterEvents } from "@/lib/offline/seed";
 import { useOutboxJobs } from "@/hooks/offline/use-pending-hearings";
@@ -132,10 +132,13 @@ export function useCreateDocketEvent(matterId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (values: Omit<TablesInsert<"docket_events">, "docket_matter_id">) => {
+      // Chosen before the first send: if only the reply is lost, the queued
+      // retry carries the same id and cannot add the hearing again.
+      const localId = makeLocalEventId();
       try {
         const { data, error } = await supabase
           .from("docket_events")
-          .insert({ ...values, docket_matter_id: matterId })
+          .insert({ ...values, id: eventRowId(localId), docket_matter_id: matterId })
           .select()
           .single();
         if (error) throw error;
@@ -146,7 +149,8 @@ export function useCreateDocketEvent(matterId: string) {
         const cache = getProfileCache(profileId ?? undefined);
         const matter = cache.matters[matterId];
         const payload = asHearingFields(values);
-        const localId = await enqueueQueuedCreate({
+        await enqueueQueuedCreate({
+          id: localId,
           matterId,
           payload,
           caseNumber: matter?.case_number || "Matter",

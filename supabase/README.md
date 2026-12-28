@@ -92,6 +92,10 @@ time.
 8. **Never commit an unapplied migration to `main` as if it were live.**
    `main` must always reconstruct what is actually on production.
 
+`supabase/rollbacks/` holds hand-run undo scripts, named after the migration
+they undo. Nothing applies them: the CLI reads `supabase/migrations/` only.
+Each file says what must be true before it is run.
+
 ## Hosted projects
 
 ```bash

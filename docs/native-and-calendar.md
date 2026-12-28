@@ -143,7 +143,8 @@ localStorage on web/Electron, Capacitor Preferences on Android/iOS),
 keyed by signed-in profile. Calendar and the matter Events tab show
 pending items as **On this device**. When the network returns, Docket
 is written first, then Google. Tokens stay on the device; Postgres only
-keeps event-id mappings.
+keeps event-id mappings. A new hearing carries the same id on every send, so
+a lost reply or an app closed mid-sync cannot save it twice.
 
 On a phone the same React app runs inside Capacitor. Flush also runs
 when the app is foregrounded and when `@capacitor/network` reports
