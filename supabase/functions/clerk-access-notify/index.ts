@@ -53,6 +53,7 @@
 // and need no manual configuration.
 
 import { createClient } from "@supabase/supabase-js";
+import { clerkRequestRecipients } from "../_shared/clerk-access-recipients.ts";
 import { preflight, withCors } from "../_shared/cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -199,41 +200,30 @@ async function handle(req: Request): Promise<Response> {
     }
 
     // Resolve the authorized magistrate(s) exactly like
-    // can_manage_clerk_access() does in Postgres (0144): sole sitting,
-    // unique current primary, or can_manage_clerks. Service role, not
-    // the caller's JWT.
+    // can_manage_clerk_access() does in Postgres (0144, 0200): sole
+    // sitting, unique current primary, or can_manage_clerks, and an active
+    // account (_shared/clerk-access-recipients.ts). Service role, not the
+    // caller's JWT.
     const { data: assignments } = await admin
       .from("magistrate_courts")
       .select("profile_id, can_manage_clerks, assignment_type")
       .eq("court_id", request.court_id)
       .is("ended_at", null);
 
-    const current = assignments ?? [];
-    const regularCount = current.filter((a) => a.assignment_type === "regular").length;
-    const authorizedProfileIds = [
-      ...new Set(
-        current
-          .filter(
-            (a) =>
-              a.can_manage_clerks ||
-              current.length === 1 ||
-              (a.assignment_type === "regular" && regularCount === 1),
-          )
-          .map((a) => a.profile_id),
-      ),
-    ];
+    const seats = assignments ?? [];
+    const seatedIds = [...new Set(seats.map((a) => a.profile_id))];
+    const { data: seated } =
+      seatedIds.length > 0
+        ? await admin.from("profiles").select("id, email, full_name, is_active").in("id", seatedIds)
+        : { data: [] };
+    const magistrates = clerkRequestRecipients(seats, seated ?? []);
 
-    if (authorizedProfileIds.length === 0) {
+    if (magistrates.length === 0) {
       // Orphaned — surfaced to admins via list_clerk_access_requests_needing_admin_attention()
       // in the app itself, not by email (per spec: never auto-approve, never
       // treat "no approver" as a reason to silently drop the request).
       return new Response(JSON.stringify({ skipped: "no authorized magistrate" }), { status: 200 });
     }
-
-    const { data: magistrates } = await admin
-      .from("profiles")
-      .select("id, email, full_name")
-      .in("id", authorizedProfileIds);
 
     const clerkName = escapeHtml(clerkProfile?.full_name ?? "A clerk");
     const clerkEmail = escapeHtml(clerkProfile?.email ?? "");
@@ -245,9 +235,9 @@ async function handle(req: Request): Promise<Response> {
       (reviewUrl ? `<p><a href="${reviewUrl}">Review access request</a></p>` : "");
 
     const results = await Promise.all(
-      (magistrates ?? [])
-        .filter((m) => Boolean(m.email))
-        .map((m) => sendEmail(m.email, `Clerk access request: ${court?.name ?? "a court"}`, html)),
+      magistrates.map((m) =>
+        sendEmail(m.email, `Clerk access request: ${court?.name ?? "a court"}`, html),
+      ),
     );
 
     await admin
