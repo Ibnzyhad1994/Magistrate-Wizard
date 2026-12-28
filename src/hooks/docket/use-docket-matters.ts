@@ -343,6 +343,22 @@ export function usePatchDocketProcedure() {
         queryClient.setQueryData(key, data);
       }
     },
+    onSuccess: (result, { id }) => {
+      // The next edit to this row is guarded with the cached updated_at.
+      // Without the saved row's version here, a second change made before
+      // the refetch lands (onMutate cancels it) was refused as "updated by
+      // another user" although nobody else touched the file.
+      const updatedAt = result.row?.updated_at;
+      if (!updatedAt) return;
+      queryClient.setQueriesData<DocketMatterBoardRow[]>(
+        { queryKey: ["docket-matters", "board"] },
+        (old) => old?.map((row) => (row.id === id ? { ...row, updated_at: updatedAt } : row)),
+      );
+      queryClient.setQueryData<{ updated_at: string } | null>(
+        docketMattersKeys.detail(id),
+        (old) => (old ? { ...old, updated_at: updatedAt } : old),
+      );
+    },
     onSettled: (data, _error, variables) => {
       // A queued change has nothing to refetch: invalidating would send
       // the board to a server it cannot reach and risk replacing the

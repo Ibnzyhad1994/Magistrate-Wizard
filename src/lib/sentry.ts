@@ -1,4 +1,7 @@
-import * as Sentry from "@sentry/react";
+import type { ErrorEvent } from "@sentry/react";
+import type * as SentrySdk from "@/lib/sentry-sdk";
+
+type SentryModule = typeof SentrySdk;
 
 /**
  * Read lazily and defensively: under plain Node (the scripts/tests
@@ -7,7 +10,17 @@ import * as Sentry from "@sentry/react";
  */
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
 
-let initialised = false;
+// The SDK (about 90 kB) is fetched only when a DSN is configured, after the
+// first render, instead of riding in the entry chunk for every user. Calls
+// made before it arrives are queued and replayed once it is initialised.
+let enabled = false;
+let sentry: SentryModule | null = null;
+let queued: Array<(module: SentryModule) => void> = [];
+
+function withSentry(run: (module: SentryModule) => void): void {
+  if (sentry) run(sentry);
+  else if (enabled) queued.push(run);
+}
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 // Three base64url segments separated by dots: a JWT (or anything shaped
@@ -33,7 +46,7 @@ function scrubDeep<T>(value: T, depth = 0): T {
 }
 
 /** Strip emails and JWT-looking strings before an event leaves the device. */
-export function scrubEvent<E extends Sentry.ErrorEvent>(event: E): E {
+export function scrubEvent<E extends ErrorEvent>(event: E): E {
   if (event.message) event.message = scrubText(event.message);
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) exception.value = scrubText(exception.value);
@@ -54,17 +67,30 @@ export function initSentry(): void {
   const dsn = env.VITE_SENTRY_DSN;
   if (!dsn) return;
   const configuredRate = Number(env.VITE_SENTRY_TRACES_SAMPLE_RATE);
-  Sentry.init({
-    dsn,
-    environment: env.MODE,
-    // Explicit so a future integration cannot silently switch tracing on
-    // at 100 %. Performance tracing is not enabled today (no tracing
-    // integration is registered); this only governs it once one is.
-    tracesSampleRate: Number.isFinite(configuredRate) ? configuredRate : 0.1,
-    sendDefaultPii: false,
-    beforeSend: (event) => scrubEvent(event),
-  });
-  initialised = true;
+  enabled = true;
+  void import("@/lib/sentry-sdk").then(
+    (module) => {
+      module.init({
+        dsn,
+        environment: env.MODE,
+        // Explicit so a future integration cannot silently switch tracing on
+        // at 100 %. Performance tracing is not enabled today (no tracing
+        // integration is registered); this only governs it once one is.
+        tracesSampleRate: Number.isFinite(configuredRate) ? configuredRate : 0.1,
+        sendDefaultPii: false,
+        beforeSend: (event) => scrubEvent(event),
+      });
+      sentry = module;
+      const replay = queued;
+      queued = [];
+      for (const run of replay) run(module);
+    },
+    () => {
+      // The SDK chunk could not load: fall back to the console from now on.
+      enabled = false;
+      queued = [];
+    },
+  );
 }
 
 export interface ReportErrorContext {
@@ -77,17 +103,19 @@ export interface ReportErrorContext {
 
 /**
  * Single funnel for "something went wrong and a human should know about
- * it": captures to Sentry when it is initialised, otherwise logs so local
- * dev still sees the raw failure. Safe to call from anywhere, including
+ * it": captures to Sentry when a DSN is configured (queued until the SDK
+ * has loaded), otherwise logs so local dev still sees the raw failure. Safe to call from anywhere, including
  * module scope and Node test harnesses.
  */
 export function reportError(error: unknown, context: ReportErrorContext): void {
   const { source, ...extra } = context;
-  if (initialised) {
-    Sentry.captureException(error, {
-      tags: { source },
-      extra: scrubDeep(extra),
-    });
+  if (enabled) {
+    withSentry((module) =>
+      module.captureException(error, {
+        tags: { source },
+        extra: scrubDeep(extra),
+      }),
+    );
     return;
   }
   console.error(`[${source}]`, error, extra);
@@ -95,8 +123,7 @@ export function reportError(error: unknown, context: ReportErrorContext): void {
 
 /** Only the stable id is attached — never the email or name. */
 export function setSentryUser(user: { id: string } | null): void {
-  if (!initialised) return;
-  Sentry.setUser(user ? { id: user.id } : null);
+  withSentry((module) => module.setUser(user ? { id: user.id } : null));
 }
 
 export function reportRenderError(

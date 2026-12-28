@@ -107,9 +107,32 @@ export function EventsSection({ matterId }: EventsSectionProps) {
                 <CardContent className="flex flex-wrap items-start justify-between gap-2 p-4">
                   <div className="min-w-0 space-y-1">
                     <p className="font-medium text-foreground">
-                      {formatDate(event.scheduled_date)}
-                      {event.scheduled_time ? ` at ${formatTimeOnly(event.scheduled_time)}` : ""}
-                      {event.event_type ? ` · ${event.event_type}` : ""}
+                      {/* The card click is a mouse convenience; this is the keyboard path to the same dialog. */}
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          className="rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDialogEvent(event);
+                          }}
+                        >
+                          {formatDate(event.scheduled_date)}
+                          {event.scheduled_time
+                            ? ` at ${formatTimeOnly(event.scheduled_time)}`
+                            : ""}
+                          {event.event_type ? ` · ${event.event_type}` : ""}
+                        </button>
+                      ) : (
+                        <>
+                          {formatDate(event.scheduled_date)}
+                          {event.scheduled_time
+                            ? ` at ${formatTimeOnly(event.scheduled_time)}`
+                            : ""}
+                          {event.event_type ? ` · ${event.event_type}` : ""}
+                        </>
+                      )}
                     </p>
                     {event.stage_at_event && (
                       <p className="text-sm text-muted-foreground">Stage: {event.stage_at_event}</p>

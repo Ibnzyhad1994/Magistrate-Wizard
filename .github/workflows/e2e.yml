@@ -3,9 +3,12 @@ name: Playwright smokes
 # Runs on pull requests, and is reused (workflow_call) by
 # develop-ci-automerge.yml so the develop gate has the same browser coverage
 # and main is never fast-forwarded past a failing smoke.
-# Unauth job starts Vite only. Auth job starts local Supabase + seed and runs
-# every spec except unauth.spec.ts (see `test:e2e:auth` in package.json), so
-# new authenticated specs are picked up without editing this file.
+# Unauth job starts Vite only: the signed-out smokes, then the mocked
+# signed-in suite (e2e/mock: every route at three widths, axe, the 44px rule)
+# against an in-browser stand-in for Supabase. Auth job starts local
+# Supabase + seed and runs every spec except unauth.spec.ts and e2e/mock
+# (see `test:e2e:auth` in package.json), so new authenticated specs are
+# picked up without editing this file.
 
 on:
   pull_request:
@@ -17,7 +20,7 @@ permissions:
 jobs:
   smoke-unauth:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -38,6 +41,13 @@ jobs:
           VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlLWRlbW8ifQ.e2e
           CI: true
         run: npm run test:e2e:unauth
+
+      - name: Mocked signed-in suite (routes, axe, touch targets)
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:56321
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlLWRlbW8ifQ.e2e
+          CI: true
+        run: npm run test:e2e:mock -- --workers=2
 
   smoke-auth:
     runs-on: ubuntu-latest

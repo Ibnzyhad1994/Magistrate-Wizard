@@ -482,6 +482,36 @@ const authenticate = () => {
     provider.includes('status === "locked" && event !== "SIGNED_IN"'),
     true,
   );
+  const signedOutBranch = provider.slice(
+    provider.indexOf("if (!session) {"),
+    provider.indexOf("setSession(null);", provider.indexOf("if (!session) {")),
+  );
+  check(
+    "a sign-out outside the lock (another tab, revoked token) drops every cached query",
+    signedOutBranch.includes('status === "locked") return') &&
+      signedOutBranch.includes("queryClient.removeQueries()"),
+    true,
+  );
+  check(
+    "a session for a different user drops the previous user's cached queries",
+    /previousUserId !== session\.user\.id\) queryClient\.removeQueries\(\)/.test(provider),
+    true,
+  );
+}
+
+{
+  const hook = readFileSync(join(SRC, "hooks/use-auth.ts"), "utf8");
+  const signOut = hook.slice(hook.indexOf('mutationKey: ["auth", "signOut"]'));
+  check(
+    "the query cache is cleared when sign-out settles, not only on success",
+    /onSettled: \(\) => \{\s*queryClient\.clear\(\);/.test(signOut),
+    true,
+  );
+  check(
+    "the sign-out audit write is bounded",
+    signOut.includes('withTimeout(recordAuthEvent("logout")'),
+    true,
+  );
 }
 
 {

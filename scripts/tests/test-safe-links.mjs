@@ -4,7 +4,7 @@
  *     SafeExternalLink
  *   - isSafeInternalPath (safe-navigation.ts) gates notifications.link
  *   - the case-law zod schema refuses non-http(s) source_url values
- *   - the dev token proxy only serves loopback / trycloudflare callers
+ *   - the dev token proxy only serves loopback callers
  *
  *   node --experimental-strip-types --import ./scripts/test-support/register.mjs scripts/tests/test-safe-links.mjs
  */
@@ -132,9 +132,14 @@ check(
 );
 check(
   "notifications-page guards the Link target",
-  read("src/pages/notifications/notifications-page.tsx").includes(
-    "if (!isSafeInternalPath(row.link)) return",
-  ),
+  (() => {
+    const page = read("src/pages/notifications/notifications-page.tsx");
+    return (
+      page.includes("const link = isSafeInternalPath(row.link) ? row.link : null;") &&
+      page.includes("to={link}") &&
+      !page.includes("to={row.link}")
+    );
+  })(),
   true,
 );
 
@@ -151,12 +156,12 @@ check(
   true,
 );
 check(
-  "proxy: trycloudflare Origin → trusted",
+  "proxy: trycloudflare tunnel → refused",
   isTrustedTokenProxyCaller({
     host: "abc-def.trycloudflare.com",
     origin: "https://abc-def.trycloudflare.com",
   }),
-  true,
+  false,
 );
 check("proxy: LAN Host → refused", isTrustedTokenProxyCaller({ host: "192.168.1.20:5373" }), false);
 check(

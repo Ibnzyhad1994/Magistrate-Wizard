@@ -33,7 +33,7 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import { Alert } from "@/components/ui/alert";
 
 const fieldClassName =
-  "h-12 rounded-sm border border-border bg-secondary text-foreground placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring";
+  "h-12 rounded-sm border border-input bg-secondary text-foreground placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function RegisterPage() {
   usePageTitle("Sign Up");
@@ -383,7 +383,7 @@ export default function RegisterPage() {
                           ? "e.g. your clerk's office, or the magistrate you work with"
                           : "e.g. context for your request"
                       }
-                      className="border border-border bg-secondary text-foreground placeholder:text-muted-foreground"
+                      className="border border-input bg-secondary text-foreground placeholder:text-muted-foreground"
                       {...field}
                     />
                   </FormControl>

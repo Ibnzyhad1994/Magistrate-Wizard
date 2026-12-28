@@ -82,6 +82,10 @@ export function getLocalDateOnly(date: Date = new Date()): string {
  * genuinely represent an instant and are correctly rendered in the
  * viewer's local time, which is intentional and unchanged).
  */
+// Building a DateTimeFormat costs far more than format(), and list rows call
+// formatDate several times each, so one formatter is kept per options shape.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatDate(
   date: string | Date,
   options: Intl.DateTimeFormatOptions = {
@@ -99,7 +103,13 @@ export function formatDate(
   // en-GB (Commonwealth) ordering — "20 Aug 2026", day before month —
   // per the Guyana/Commonwealth judicial date-presentation standard.
   // Never en-US, which would read as month-first.
-  return new Intl.DateTimeFormat("en-GB", options).format(d);
+  const key = JSON.stringify(options);
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-GB", options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter.format(d);
 }
 
 /**

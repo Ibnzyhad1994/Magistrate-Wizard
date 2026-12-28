@@ -5,9 +5,12 @@ export const SEED_ADMIN_PASSWORD = "password123";
 
 export async function skipWalkthroughIfPresent(page: Page) {
   const skip = page.getByRole("button", { name: "Skip" });
-  if (await skip.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await skip.click();
-  }
+  // isVisible() does not wait (its timeout is ignored), so a tour that opens
+  // a moment after the page would be missed; wait for it, briefly.
+  await skip.waitFor({ state: "visible", timeout: 4000 }).then(
+    () => skip.click(),
+    () => {},
+  );
 }
 
 export async function signInAsSeedAdmin(page: Page) {

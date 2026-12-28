@@ -126,7 +126,7 @@ export default function NotificationsPage() {
                 document.getElementById(`${panelId}-tab-${next ? "unread" : "all"}`)?.focus();
               }}
               className={cn(
-                "rounded-[2px] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-11 items-center rounded-[2px] px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-0",
                 unreadOnly === tab.value
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground",
@@ -210,8 +210,10 @@ export default function NotificationsPage() {
             {rows.map((row) => {
               const unreadRow = !row.read_at;
               const tone = notificationTone(row.type);
-              const body = (
+              const link = isSafeInternalPath(row.link) ? row.link : null;
+              return (
                 <Card
+                  key={row.id}
                   className={`relative overflow-hidden transition-colors ${
                     unreadRow ? "border-border bg-card" : "border-border/40 bg-card/40"
                   }`}
@@ -235,7 +237,22 @@ export default function NotificationsPage() {
                               : "font-normal text-muted-foreground"
                           }`}
                         >
-                          {row.title}
+                          {link ? (
+                            // A stretched link: the whole card opens the notice,
+                            // and the row actions sit above it instead of
+                            // inside a link (no interactive content in an <a>).
+                            <Link
+                              to={link}
+                              className="after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                              onClick={() => {
+                                if (unreadRow) markRead.mutate(row.id);
+                              }}
+                            >
+                              {row.title}
+                            </Link>
+                          ) : (
+                            row.title
+                          )}
                         </p>
                         <Badge
                           variant="outline"
@@ -276,7 +293,7 @@ export default function NotificationsPage() {
                     {/* Row actions. These sit inside the card, which may be
                       wrapped in a Link — so each one stops the click from
                       also navigating. */}
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="relative z-10 flex shrink-0 items-center gap-1">
                       {unreadRow ? (
                         <Button
                           type="button"
@@ -328,19 +345,6 @@ export default function NotificationsPage() {
                     </div>
                   </CardContent>
                 </Card>
-              );
-              if (!isSafeInternalPath(row.link)) return <div key={row.id}>{body}</div>;
-              return (
-                <Link
-                  key={row.id}
-                  to={row.link}
-                  className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => {
-                    if (unreadRow) markRead.mutate(row.id);
-                  }}
-                >
-                  {body}
-                </Link>
               );
             })}
 

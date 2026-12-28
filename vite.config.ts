@@ -77,11 +77,14 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5373,
       strictPort: true,
-      host: true,
-      allowedHosts: [".trycloudflare.com"],
+      // Loopback only, never the network or a tunnel: anyone who can reach a
+      // Vite server may be able to run code on this machine
+      // (GHSA-p4f5-76q4-ffq7).
+      host: "127.0.0.1",
     },
     preview: {
       port: 4173,
+      host: "127.0.0.1",
       headers: productionHeaders,
     },
     optimizeDeps: {

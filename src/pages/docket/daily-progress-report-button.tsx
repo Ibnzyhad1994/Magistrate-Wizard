@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/common/loading-spinner";
 import { useDailyDocketReportData } from "@/hooks/docket/use-daily-docket-report";
-import { generateDailyDocketReportPdf, reportFileName } from "@/lib/docket-report-pdf";
 import { useAuth } from "@/hooks/use-auth";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -50,6 +49,9 @@ export function DailyProgressReportButton({
         year: "numeric",
       });
 
+      // jsPDF loads on the first export, not with the Docket page.
+      const { generateDailyDocketReportPdf, reportFileName } =
+        await import("@/lib/docket-report-pdf");
       const doc = generateDailyDocketReportPdf(rows, {
         dateLabel,
         courtName,

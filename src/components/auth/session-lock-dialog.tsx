@@ -74,7 +74,7 @@ export function SessionLockDialog() {
               value={email}
               readOnly
               autoComplete="username"
-              className="h-11 border-border bg-secondary text-foreground"
+              className="h-11 border-input bg-secondary text-foreground"
             />
           </div>
           <div className="space-y-2">
@@ -101,7 +101,7 @@ export function SessionLockDialog() {
               autoComplete="current-password"
               // eslint-disable-next-line jsx-a11y/no-autofocus -- the lock overlay exists only to take the password; focusing it is the expected next action
               autoFocus
-              className="h-11 border-border bg-secondary text-foreground"
+              className="h-11 border-input bg-secondary text-foreground"
             />
             {resetSent ? (
               <p className="text-xs text-foreground/70">

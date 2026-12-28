@@ -379,6 +379,10 @@ function HearingProgressDialog({
   const [nextDateValue, setNextDateValue] = useState("");
   const [nextDateCategoryId, setNextDateCategoryId] = useState(defaultNextDateCategoryId ?? "");
   const [pendingOverride, setPendingOverride] = useState<SetNextDateResult | null>(null);
+  // The hearing row this dialog has already written, and what it wrote. A
+  // next date that hits capacity or fails keeps the dialog open, and the
+  // retry must not insert the same hearing again or resend a stale version.
+  const [saved, setSaved] = useState<{ row: DocketEvent; payloadKey: string } | null>(null);
 
   const form = useForm<ProgressFormValues>({
     resolver: zodResolver(progressSchema),
@@ -430,15 +434,21 @@ function HearingProgressDialog({
       // editing an existing entry, whose own status is left untouched.
       ...(entry ? {} : { event_status: "completed" as const }),
     };
+    const payloadKey = JSON.stringify(payload);
+    const target = saved?.row ?? entry;
     try {
-      if (entry) {
-        await updateEvent.mutateAsync({
-          id: entry.id,
+      if (saved?.payloadKey === payloadKey) {
+        // Already saved as it stands: only the next date is left to retry.
+      } else if (target) {
+        const result = await updateEvent.mutateAsync({
+          id: target.id,
           values: payload,
-          expectedUpdatedAt: entry.updated_at,
+          expectedUpdatedAt: target.updated_at,
         });
+        setSaved({ row: result.row, payloadKey });
       } else {
-        await createEvent.mutateAsync(payload);
+        const result = await createEvent.mutateAsync(payload);
+        setSaved({ row: result.row, payloadKey });
       }
       // The sitting record is saved regardless of what happens next — a
       // capacity warning on the Next Date must never lose the proceedings
@@ -468,7 +478,7 @@ function HearingProgressDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="scheduled_date"
@@ -600,7 +610,7 @@ function HearingProgressDialog({
             <div className="space-y-2 rounded-md border border-border p-3">
               <p className="text-xs font-medium text-foreground">Next date (optional)</p>
               <p className="text-xs text-muted-foreground">If adjourned, set the next date here.</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <DateOnlyInput
                   value={nextDateValue}
                   onChange={setNextDateValue}

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { sendClerkAccessNotice, type ClerkAccessNoticeEvent } from "@/lib/clerk-access-notify";
+import { readLastApproval, rememberApproval } from "@/lib/protected-route-gate";
 
 /**
  * Clerk-side self-service surface: a clerk's own access requests (every
@@ -95,10 +96,15 @@ export function useHasApprovedClerkCourt() {
         .select("id", { count: "exact", head: true })
         .is("ended_at", null);
       if (error) throw error;
-      return (count ?? 0) > 0;
+      const approved = (count ?? 0) > 0;
+      rememberApproval("clerk", profile?.id, approved);
+      return approved;
     },
     enabled: profile?.role === "clerk",
     staleTime: 15_000,
+    // A starting value only: dated 0 so the check still runs on mount.
+    initialData: () => readLastApproval("clerk", profile?.id),
+    initialDataUpdatedAt: 0,
   });
 }
 

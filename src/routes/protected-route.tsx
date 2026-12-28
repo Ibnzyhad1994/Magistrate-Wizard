@@ -3,6 +3,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { ROUTES } from "@/routes/paths";
 import type { UserRole } from "@/lib/constants";
 import { PageLoader } from "@/components/common/page-loader";
+import { FullPageError } from "@/components/common/full-page-error";
 import { resolveProtectedRouteGate } from "@/lib/protected-route-gate";
 import { useHasApprovedClerkCourt } from "@/hooks/clerk/use-clerk-access";
 import { useHasApprovedMagistrateCourt } from "@/hooks/use-magistrate-court-requests";
@@ -48,8 +49,15 @@ export function ProtectedRoute({
   const status = useAuthStore((state) => state.status);
   const profile = useAuthStore((state) => state.profile);
   const location = useLocation();
-  const { data: hasApprovedClerkCourt } = useHasApprovedClerkCourt();
-  const { data: hasApprovedMagistrateCourt } = useHasApprovedMagistrateCourt();
+  const clerkCheck = useHasApprovedClerkCourt();
+  const magistrateCheck = useHasApprovedMagistrateCourt();
+  const hasApprovedClerkCourt = clerkCheck.data;
+  const hasApprovedMagistrateCourt = magistrateCheck.data;
+  // Only the check for the signed-in role is enabled; a disabled one is idle and never errors.
+  // While a Retry is in flight the gate shows the loader again.
+  const approvalCheckFailed = [clerkCheck, magistrateCheck].some(
+    (check) => (check.isError && check.fetchStatus === "idle") || check.fetchStatus === "paused",
+  );
   const gate = resolveProtectedRouteGate({
     status,
     profile,
@@ -58,10 +66,29 @@ export function ProtectedRoute({
     hasApprovedClerkCourt,
     requireApprovedMagistrateCourt,
     hasApprovedMagistrateCourt,
+    approvalCheckFailed,
   });
 
   if (gate === "loading") {
     return <PageLoader />;
+  }
+
+  if (gate === "error") {
+    const offline = [clerkCheck, magistrateCheck].some((check) => check.fetchStatus === "paused");
+    return (
+      <FullPageError
+        title={offline ? "You're offline" : "Couldn't check your court access"}
+        message={
+          offline
+            ? "Your court access has not been checked on this device yet, so the workspace cannot open offline. Connect to the internet and try again."
+            : "Your court access could not be checked. Check your connection and try again."
+        }
+        onRetry={() => {
+          void clerkCheck.refetch();
+          void magistrateCheck.refetch();
+        }}
+      />
+    );
   }
 
   if (gate === "login") {

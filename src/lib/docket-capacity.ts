@@ -46,7 +46,11 @@ export function getCapacityStyle(
     };
   }
 
-  const ratio = scheduledCount / dailyCapacity; // deliberately NOT capped — over_capacity depends on the true ratio
+  // Deliberately NOT capped: over_capacity depends on the true ratio. A
+  // capacity of 0 (forbidden by the CHECK, but possible from a legacy row or
+  // a mock) is full when empty and over once anything is listed, never NaN.
+  const ratio =
+    dailyCapacity > 0 ? scheduledCount / dailyCapacity : scheduledCount > 0 ? Infinity : 1;
 
   if (ratio > 1) {
     return {

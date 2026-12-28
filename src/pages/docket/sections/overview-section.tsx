@@ -359,7 +359,19 @@ export function OverviewSection({ matter }: OverviewSectionProps) {
         <CardHeader className="flex flex-row items-center justify-between py-3">
           <CardTitle className="text-sm text-muted-foreground">Orders & outcome</CardTitle>
           {liveEdit && !editingOutcome && (
-            <Button size="sm" variant="ghost" onClick={() => setEditingOutcome(true)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                // Start from what is saved now, never from text typed into
+                // an earlier, cancelled or conflicted edit.
+                form.reset({
+                  orders_summary: matter.orders_summary ?? "",
+                  outcome: matter.outcome ?? "",
+                });
+                setEditingOutcome(true);
+              }}
+            >
               <Pencil className="h-3.5 w-3.5" />
               Edit
             </Button>

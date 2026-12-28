@@ -132,7 +132,7 @@ export function OfflineSyncBanner() {
           // would not take it, and lets the person discard it deliberately.
           // Nothing here is retried automatically -- a permission refusal or
           // a conflict will not resolve itself.
-          <ul className="mt-2 space-y-1.5 border-t border-warning/40 pt-2">
+          <ul className="mt-2 max-h-[40dvh] space-y-1.5 overflow-y-auto overscroll-contain border-t border-warning/40 pt-2">
             {failed.map((item) => (
               <li
                 key={`${item.job.kind}-${item.job.id}`}

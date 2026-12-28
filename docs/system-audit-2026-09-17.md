@@ -374,7 +374,7 @@ Established invariants from `DEVELOPMENT_WORKFLOW.md` (owner-only quick codes, n
 | electron-builder                  | 25.1.8  | 26.15+              | clears the critical `tar` and the high `builder-util-runtime` credential-leak advisories | S      | ✅ done |
 | react-router-dom                  | 6.30.4  | 6.30.x patch (or 7) | open redirect via backslash; `fixAvailable: true` non-major                              | S      | ✅ done |
 | @tiptap/*                         | 2.27    | 3.31+               | `mergeAttributes` prototype pollution (moderate, shipped bundle)                         | M      |
-| vite                              | 5.4     | 6.x/7.x             | dev-server path traversal and esbuild request advisories (dev only)                      | M      |
+| vite                              | 5.4     | 6.x/7.x             | dev-server path traversal and esbuild request advisories (dev only)                      | M      | ✅ done |
 | @capacitor/*                      | 6       | 8.5                 | `@capacitor/cli` tar advisory; two majors behind                                         | M      |
 | eslint                            | 8.57    | 9 flat config       | EOL; enables `jsx-a11y` and stricter presets cleanly                                     | M      |
 | tailwindcss / @hookform/resolvers | 3.4 / 3 | 4 / 5               | version lag only; codemods exist                                                         | M      |

@@ -123,7 +123,7 @@ export default function CalendarPage() {
                   size="sm"
                   onClick={() => setView(option)}
                   aria-pressed={view === option}
-                  className={cn("min-h-9 px-4", view === option && SEGMENT_ON_CLASS)}
+                  className={cn("min-h-11 px-4 lg:min-h-9", view === option && SEGMENT_ON_CLASS)}
                 >
                   {option === "month" ? "Month" : "Agenda"}
                 </Button>
@@ -135,13 +135,25 @@ export default function CalendarPage() {
             {/* One unit, so a narrow toolbar wraps it whole instead of
                 stranding an arrow on a row of its own. */}
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" onClick={handlePrev} aria-label="Previous month">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11 lg:h-9 lg:w-9"
+                onClick={handlePrev}
+                aria-label="Previous month"
+              >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <p className="min-w-[9rem] text-center text-sm font-semibold text-foreground">
                 {monthLabel}
               </p>
-              <Button variant="ghost" size="icon" onClick={handleNext} aria-label="Next month">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11 lg:h-9 lg:w-9"
+                onClick={handleNext}
+                aria-label="Next month"
+              >
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>

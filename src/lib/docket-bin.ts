@@ -13,6 +13,8 @@ export function docketBinPurgeAt(deletedAt: string): Date {
 
 export function docketBinDaysRemaining(deletedAt: string, now = new Date()): number {
   const ms = docketBinPurgeAt(deletedAt).getTime() - now.getTime();
+  // An unreadable timestamp must not print "NaN days left".
+  if (!Number.isFinite(ms)) return 0;
   return Math.max(0, Math.ceil(ms / DAY_MS));
 }
 

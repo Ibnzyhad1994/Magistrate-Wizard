@@ -115,9 +115,10 @@ export default function LegislationViewerPage() {
           navigate(ROUTES.legislationDetail(statute.id));
           setNavSheetOpen(false);
         }}
+        aria-current={!provisionId ? "true" : undefined}
         className={cn(
           "block w-full rounded px-2 py-1.5 text-left text-sm font-medium hover:bg-muted",
-          !provisionId && "bg-muted text-primary",
+          !provisionId && "bg-muted text-link",
         )}
       >
         Overview
@@ -131,9 +132,10 @@ export default function LegislationViewerPage() {
             setNavSheetOpen(false);
           }}
           style={{ paddingLeft: `${8 + indentFor(p.level)}px` }}
+          aria-current={p.id === provisionId ? "true" : undefined}
           className={cn(
             "block w-full truncate rounded py-1.5 pr-2 text-left text-sm hover:bg-muted",
-            p.id === provisionId ? "bg-muted text-primary" : "text-foreground/90",
+            p.id === provisionId ? "bg-muted text-link" : "text-foreground/90",
           )}
           title={p.heading ?? undefined}
         >

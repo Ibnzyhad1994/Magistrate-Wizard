@@ -5,6 +5,9 @@ import {
   readJudgmentDraftSummary,
 } from "@/lib/offline/judgment-drafts-runtime";
 import { syncOfflineWorkNow } from "@/lib/offline/runtime";
+import { clearGoogleCalendarState } from "@/lib/google-calendar/storage";
+import { removeDeviceValue } from "@/lib/device-storage";
+import { LOCAL_STORAGE_KEYS } from "@/lib/constants";
 
 /**
  * What an explicit sign-out would delete from this device. Sign-out wipes
@@ -82,9 +85,21 @@ export const syncThenDecide = async (
  * the cached matters and profile and the judgment drafts are gone from
  * storage, not merely queued for deletion, so the next sign-in on this
  * device can never race it.
+ *
+ * The Google Calendar connection and the sitting-day reminder settings are
+ * stored per device, not per profile, so they go too: otherwise the next
+ * person to sign in on a shared terminal would push their hearings to the
+ * previous magistrate's Google calendar and see reminders for their own
+ * hearings under the previous person's opt-in.
  */
 export const clearDeviceWorkForProfile = async (profileId: string) => {
-  await Promise.all([clearOfflineForProfile(profileId), clearJudgmentDraftsForProfile(profileId)]);
+  await Promise.all([
+    clearOfflineForProfile(profileId),
+    clearJudgmentDraftsForProfile(profileId),
+    clearGoogleCalendarState(),
+    removeDeviceValue(LOCAL_STORAGE_KEYS.hearingReminders),
+    removeDeviceValue(LOCAL_STORAGE_KEYS.hearingReminderSent),
+  ]);
 };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

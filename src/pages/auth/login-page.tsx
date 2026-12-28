@@ -25,7 +25,7 @@ import { AUTH_PANEL_CLASS } from "@/components/theme/app-canvas";
 import { usePageTitle } from "@/hooks/use-page-title";
 
 const fieldClassName =
-  "h-12 rounded-sm border border-border bg-secondary text-foreground placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring";
+  "h-12 rounded-sm border border-input bg-secondary text-foreground placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function LoginPage() {
   usePageTitle("Sign In");
@@ -118,7 +118,7 @@ export default function LoginPage() {
                       <Checkbox
                         checked={field.value}
                         onCheckedChange={(checked) => field.onChange(checked === true)}
-                        className="mt-0.5 border-foreground/40"
+                        className="mt-0.5"
                         aria-label="Remember me"
                       />
                     </FormControl>

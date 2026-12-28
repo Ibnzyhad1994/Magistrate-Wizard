@@ -38,17 +38,16 @@ const hostnameOf = (value) => {
 };
 
 /**
- * True when the request came from the dev server itself (loopback) or the
- * documented Cloudflare quick tunnel. Only those callers may have the
- * client secret attached. `server.host: true` binds the dev server to every
- * interface, so without this any LAN peer could use the proxy as a
+ * True when the request came from the dev server itself (loopback). Only
+ * those callers may have the client secret attached. The dev server binds to
+ * 127.0.0.1, but this check stands on its own: a page on another site open in
+ * the same browser, or a `--host` override, must not turn the proxy into a
  * secret-bearing token endpoint.
  */
 export const isTrustedTokenProxyCaller = (headers) => {
   const origin = headers?.origin ? hostnameOf(String(headers.origin)) : null;
   const host = headers?.host ? hostnameOf(String(headers.host)) : null;
-  const trusted = (name) =>
-    name !== null && (LOOPBACK_HOSTS.has(name) || name.endsWith(".trycloudflare.com"));
+  const trusted = (name) => name !== null && LOOPBACK_HOSTS.has(name);
   // The browser always sends Origin on a cross-origin/POST fetch; when it is
   // present it must be trusted. Host must be trusted in every case.
   if (origin !== null && !trusted(origin)) return false;

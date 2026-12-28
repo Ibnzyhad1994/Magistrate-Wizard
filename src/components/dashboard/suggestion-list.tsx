@@ -54,7 +54,7 @@ export function SuggestionList({
                     <span className="flex items-baseline gap-2 sm:hidden">
                       <span className={cn("eyebrow", mark.className)}>{mark.label}</span>
                     </span>
-                    <span className="block text-base font-medium leading-snug text-foreground group-hover:text-primary">
+                    <span className="block text-base font-medium leading-snug text-foreground group-hover:text-link">
                       {insight.title}
                     </span>
                     <span className="mt-1.5 block text-sm leading-relaxed text-muted-foreground">

@@ -32,6 +32,14 @@ export const ASSET_CACHE_VALUE = "public, max-age=31536000, immutable";
 // no-store so a header-only CSP change cannot stick behind a 304 that
 // reuses the previous document (and its previous Content-Security-Policy).
 export const HTML_CACHE_VALUE = "no-store";
+// Un-hashed files copied from public/ (the 1.3 MB pdf.js worker, the 3.9 MB
+// Tesseract cores, cmaps, fonts, help PDFs): kept but revalidated, so a repeat
+// download is a 304 and a deploy is still picked up at once.
+export const STATIC_CACHE_VALUE = "public, max-age=0, must-revalidate";
+export const STATIC_SOURCES = [
+  "/(pdf\\.worker\\.min\\.mjs|favicon\\.svg|apple-touch-icon\\.png)",
+  "/(cmaps|standard_fonts|tesseract|help)/(.*)",
+];
 
 export function readIndexHtml() {
   return readFileSync(path.join(ROOT, "index.html"), "utf8");
@@ -69,6 +77,10 @@ export function renderVercelConfig({
         source: "/index.html",
         headers: [{ key: "Cache-Control", value: HTML_CACHE_VALUE }],
       },
+      ...STATIC_SOURCES.map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: STATIC_CACHE_VALUE }],
+      })),
       {
         source: "/assets/(.*)",
         headers: [{ key: "Cache-Control", value: ASSET_CACHE_VALUE }],

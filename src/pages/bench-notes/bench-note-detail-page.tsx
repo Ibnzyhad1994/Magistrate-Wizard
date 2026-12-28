@@ -25,11 +25,11 @@ import {
 } from "@/hooks/bench-notes/use-bench-notes";
 import { useBenchNoteParent } from "@/hooks/bench-notes/use-bench-note-parent";
 import { ROUTES } from "@/routes/paths";
-import { formatDateTime, toTitleCase } from "@/lib/utils";
+import { formatDateTime, getErrorMessage, toTitleCase } from "@/lib/utils";
+import { toast } from "sonner";
 import { useBackNav } from "@/hooks/use-back-nav";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { Billboard } from "@/components/browse";
-import { generateBenchNotePdf, benchNotePdfFileName } from "@/lib/export/bench-note-pdf";
 
 /** How long to wait after the last keystroke before persisting content. */
 const AUTOSAVE_DEBOUNCE_MS = 1200;
@@ -162,17 +162,24 @@ export default function BenchNoteDetailPage() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              const doc = generateBenchNotePdf({
-                title: note.title,
-                parentLabel: parent
-                  ? [parent.label, parent.subtitle].filter(Boolean).join(" · ")
-                  : (PARENT_TYPE_LABELS[note.entity_type] ?? note.entity_type),
-                status: note.status,
-                contentText: note.content_text,
-                generatedAtLabel: formatDateTime(new Date()),
-              });
-              doc.save(benchNotePdfFileName(note.title));
+            onClick={async () => {
+              try {
+                // jsPDF loads on the first export, not with the note.
+                const { generateBenchNotePdf, benchNotePdfFileName } =
+                  await import("@/lib/export/bench-note-pdf");
+                const doc = generateBenchNotePdf({
+                  title: note.title,
+                  parentLabel: parent
+                    ? [parent.label, parent.subtitle].filter(Boolean).join(" · ")
+                    : (PARENT_TYPE_LABELS[note.entity_type] ?? note.entity_type),
+                  status: note.status,
+                  contentText: note.content_text,
+                  generatedAtLabel: formatDateTime(new Date()),
+                });
+                doc.save(benchNotePdfFileName(note.title));
+              } catch (err) {
+                toast.error(getErrorMessage(err));
+              }
             }}
           >
             <FileDown className="h-4 w-4" />
@@ -259,6 +266,7 @@ export default function BenchNoteDetailPage() {
               key={note.id}
               content={(note.content as JSONContent | null) ?? null}
               placeholder="Write your note…"
+              ariaLabel="Bench note content"
               onChange={handleEditorChange}
               toolbarExtra={({ insertText }) => <QuickCodeInsert onInsert={insertText} />}
             />

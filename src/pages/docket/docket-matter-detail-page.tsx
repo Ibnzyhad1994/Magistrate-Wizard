@@ -232,7 +232,7 @@ export default function DocketMatterDetailPage() {
           </TabsList>
 
           <TabsContent value="overview">
-            <OverviewSection matter={matter} />
+            <OverviewSection key={matter.id} matter={matter} />
           </TabsContent>
           <TabsContent value="parties">
             <PartiesSection matterId={matter.id} frozen={isBinned} />

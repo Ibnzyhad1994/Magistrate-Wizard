@@ -65,9 +65,9 @@ export function ContentRow({ title, href, children, isLoading, className }: Cont
           onClick={() => handleScroll(-1)}
           disabled={!canScrollLeft}
           className={cn(
-            "absolute left-0 top-0 z-10 flex h-full w-9 items-center justify-center bg-gradient-to-r from-background to-transparent text-foreground transition-opacity",
+            "absolute left-0 top-0 z-10 flex h-full w-9 items-center justify-center bg-gradient-to-r from-background to-transparent text-foreground transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             canScrollLeft
-              ? "opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+              ? "opacity-100 md:opacity-0 md:focus-visible:opacity-100 md:group-hover/row:opacity-100"
               : "pointer-events-none opacity-0",
           )}
         >
@@ -90,9 +90,9 @@ export function ContentRow({ title, href, children, isLoading, className }: Cont
           onClick={() => handleScroll(1)}
           disabled={!canScrollRight}
           className={cn(
-            "absolute right-0 top-0 z-10 flex h-full w-9 items-center justify-center bg-gradient-to-l from-background to-transparent text-foreground transition-opacity",
+            "absolute right-0 top-0 z-10 flex h-full w-9 items-center justify-center bg-gradient-to-l from-background to-transparent text-foreground transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             canScrollRight
-              ? "opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+              ? "opacity-100 md:opacity-0 md:focus-visible:opacity-100 md:group-hover/row:opacity-100"
               : "pointer-events-none opacity-0",
           )}
         >

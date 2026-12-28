@@ -34,6 +34,14 @@ import {
 import { saveJudgmentDraft } from "@/lib/offline/judgment-drafts-runtime";
 import { flushPendingHearings } from "@/lib/offline/runtime";
 import { useAuthStore } from "@/store/auth-store";
+import {
+  isGoogleConnected,
+  loadGoogleCalendarState,
+  saveGoogleCalendarState,
+} from "@/lib/google-calendar/storage";
+import { loadHearingReminderPrefs, saveHearingReminderPrefs } from "@/lib/hearing-reminders";
+import { loadDeviceValue, saveDeviceValue } from "@/lib/device-storage";
+import { LOCAL_STORAGE_KEYS } from "@/lib/constants";
 import { installSupabaseFromMock } from "../test-support/supabase-stub.mjs";
 
 let failures = 0;
@@ -213,7 +221,35 @@ check("another profile's work is not counted", unsyncedTotal(await readUnsyncedW
 // --- Sign out and discard: the awaited wipe -------------------------------------------
 
 check("the outbox is on disk before the wipe", kv.map.has(`outbox:${PROFILE}`), true);
+await saveGoogleCalendarState({
+  tokens: { access_token: "a", refresh_token: "r", expiry: Date.now() + 60_000 },
+  calendarId: "cal-of-previous-magistrate",
+  syncToken: "s",
+  lastSyncedAt: "2026-12-01T12:00:00Z",
+});
+await saveHearingReminderPrefs({ enabled: true, leadHours: 12 });
+await saveDeviceValue(LOCAL_STORAGE_KEYS.hearingReminderSent, JSON.stringify(["k"]));
+check(
+  "Google Calendar is connected before the wipe",
+  isGoogleConnected(await loadGoogleCalendarState()),
+  true,
+);
 await clearDeviceWorkForProfile(PROFILE);
+check(
+  "the Google Calendar connection does not survive sign-out on a shared device",
+  await loadGoogleCalendarState(),
+  { tokens: null, calendarId: null, syncToken: null, lastSyncedAt: null },
+);
+check(
+  "sitting-day reminder settings go back to the default (off)",
+  await loadHearingReminderPrefs(),
+  { enabled: false, leadHours: 24 },
+);
+check(
+  "the sent-reminder list is gone",
+  await loadDeviceValue(LOCAL_STORAGE_KEYS.hearingReminderSent),
+  null,
+);
 check("once the wipe resolves the outbox record is gone", kv.map.has(`outbox:${PROFILE}`), false);
 check("the failed list record is gone", kv.map.has(`failed:${PROFILE}`), false);
 check("and nothing unsynced is left", unsyncedTotal(await readUnsyncedWork(PROFILE)), 0);
