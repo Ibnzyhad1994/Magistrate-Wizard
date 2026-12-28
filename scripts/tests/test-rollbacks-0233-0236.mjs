@@ -8,7 +8,9 @@
  *     grants and comment. No other public function or trigger changes;
  *   - applying the four migrations again brings the 0236 state back;
  *   - the refusal 0234 added (an administrator transferring a judgment to
- *     themselves) is there before, gone after, and there again.
+ *     themselves) is there before, gone after, and there again;
+ *   - the comparison can fail: a changed body, an extra grant and a changed
+ *     comment, planted after a rollback and then undone, are all reported.
  *
  * The 0232 state never comes from the rollback files. It is replayed from
  * the migrations up to 0232: the live functions are renamed out of the way,
@@ -188,6 +190,17 @@ rollback to savepoint alone;`,
   )
   .join("\n")}
 
+-- The 0235 rollback with three faults planted after it, all undone below.
+savepoint planted;
+${undone.find((m) => m.version === "0235").rollback}
+create or replace function public.enforce_rpc_rate_limit(
+  p_rpc text, p_max integer, p_window_seconds integer
+) returns void language plpgsql security definer set search_path = public as $$ begin end; $$;
+grant execute on function public.relinquish_magistrate_court(uuid, text) to anon;
+comment on function public.revoke_clerk_court_access(uuid, text) is 'planted';
+${snapshot("planted")}
+rollback to savepoint planted;
+
 -- All four, newest first, then the migrations again.
 ${undone
   .map((m) => m.rollback)
@@ -290,6 +303,15 @@ try {
       [],
     );
   }
+  check(
+    "the comparison reports exactly the three faults planted after the 0235 rollback",
+    differences(JSON.parse(out.planted), without(undone.filter((m) => m.version === "0235"))),
+    [
+      "function enforce_rpc_rate_limit(p_rpc text, p_max integer, p_window_seconds integer): definition differs",
+      "function relinquish_magistrate_court(p_assignment_id uuid, p_reason text): grants differs",
+      "function revoke_clerk_court_access(p_assignment_id uuid, p_reason text): comment differs",
+    ],
+  );
   check(
     `all four rollbacks restore the 0232 state (${Object.keys(at0236).length} public functions and triggers compared)`,
     differences(JSON.parse(out.rolled_back), without(undone)),
