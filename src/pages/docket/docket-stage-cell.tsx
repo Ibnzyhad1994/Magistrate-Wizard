@@ -1,13 +1,22 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Download, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HintTooltip } from "@/components/ui/tooltip";
-import { Input } from "@/components/ui/input";
+import { Input, type InputProps } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -53,6 +62,50 @@ export type StageCellAdjournment = StageAdjournment & {
   onSave: (adjourned: boolean, reason: string) => void;
 };
 
+/** One field and its Save button; Enter in the field saves too. */
+function StageFieldForm({
+  label,
+  initialValue,
+  saveLabel,
+  onSave,
+  ...inputProps
+}: {
+  label: string;
+  initialValue: string;
+  saveLabel: string;
+  onSave: (value: string) => void;
+} & Pick<InputProps, "type" | "inputMode" | "step" | "placeholder">) {
+  const id = useId();
+  const [draft, setDraft] = useState(initialValue);
+  return (
+    <form
+      className="space-y-1.5"
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        onSave(draft);
+      }}
+    >
+      <label htmlFor={id} className="block text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      <Input
+        id={id}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        {...inputProps}
+      />
+      <Button type="submit" className="w-full">
+        {saveLabel}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * One stage on the board. Choices open a menu; anything with a field to fill
+ * in opens a dialog, because a menu takes over Tab and the arrow keys and so
+ * leaves an input inside it out of reach of the keyboard.
+ */
 export function DocketStageCell({
   column,
   value,
@@ -94,8 +147,8 @@ export function DocketStageCell({
         : `${baseLabel} · Adjourned`
       : baseLabel;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [amountDraft, setAmountDraft] = useState(value);
-  const [reasonDraft, setReasonDraft] = useState(adjournment?.reason ?? "");
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const cellClassName = cn(
     "inline-flex max-w-full touch-manipulation items-center gap-1 rounded px-2 py-1 text-left text-xs font-medium",
     TONE_CLASS[tone],
@@ -154,183 +207,229 @@ export function DocketStageCell({
       : []
     : procedureSelectableValues(column, protocol);
 
-  const adjournmentBlock = adjournment ? (
-    <>
-      <DropdownMenuSeparator />
-      {adjournment.adjourned ? (
-        <DropdownMenuItem className="min-h-10" onSelect={() => adjournment.onSave(false, "")}>
-          Clear adjournment
-        </DropdownMenuItem>
-      ) : (
-        <div className="space-y-1.5 px-2 py-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Adjourn this stage</p>
-          <Input
-            value={reasonDraft}
-            onChange={(e) => setReasonDraft(e.target.value)}
-            placeholder="e.g. awaiting documentation"
-            aria-label="Adjournment reason"
-            className="h-8 lg:text-xs"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          />
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 w-full text-xs"
-            onClick={() => adjournment.onSave(true, reasonDraft)}
-          >
-            Save adjournment
-          </Button>
-        </div>
-      )}
-      {adjournment.adjourned && adjournment.reason ? (
-        <p className="px-2 pb-1.5 text-[11px] text-muted-foreground">{adjournment.reason}</p>
-      ) : null}
-    </>
+  const adjournmentForm = adjournment ? (
+    <StageFieldForm
+      label="Adjournment reason"
+      initialValue={adjournment.reason}
+      placeholder="e.g. awaiting documentation"
+      saveLabel="Save adjournment"
+      onSave={(reason) => {
+        adjournment.onSave(true, reason);
+        setFormOpen(false);
+      }}
+    />
   ) : null;
 
   if (isDecision && !isProtection) {
+    const amountCaption = decisionAmountCaption(categoryName);
     return (
-      <DropdownMenu
-        onOpenChange={(open) => {
-          if (open) setAmountDraft(value);
-        }}
-      >
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <HintTooltip label={hint}>
           <span className="inline-flex max-w-full">
-            <DropdownMenuTrigger asChild>
+            <DialogTrigger asChild>
               <button type="button" className={cellClassName} aria-label={`Decision: ${label}`}>
                 {label}
               </button>
-            </DropdownMenuTrigger>
+            </DialogTrigger>
           </span>
         </HintTooltip>
-        <DropdownMenuContent align="start" collisionPadding={16} className="min-w-[12rem] p-2">
-          <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-            {decisionAmountCaption(categoryName)}
-          </p>
-          <Input
-            type="number"
-            inputMode="decimal"
-            value={amountDraft}
-            onChange={(e) => setAmountDraft(e.target.value)}
-            aria-label={decisionAmountCaption(categoryName)}
-            className="h-8 lg:text-xs"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter") onChange(amountDraft);
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            className="mt-2 h-8 w-full text-xs"
-            onClick={() => onChange(amountDraft)}
-          >
-            Save
-          </Button>
-          {value && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="mt-1 h-8 w-full text-xs"
-              onClick={() => onChange("")}
-            >
-              Clear
-            </Button>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Decision</DialogTitle>
+            <DialogDescription>Record the {amountCaption.toLowerCase()}.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <StageFieldForm
+              label={amountCaption}
+              initialValue={value}
+              type="number"
+              inputMode="decimal"
+              step="any"
+              saveLabel="Save"
+              onSave={(amount) => {
+                onChange(amount);
+                setFormOpen(false);
+              }}
+            />
+            {value && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  onChange("");
+                  setFormOpen(false);
+                }}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+          {adjournment && (
+            <div className="space-y-2 border-t border-border pt-4">
+              {adjournment.adjourned ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {adjournment.reason ? `Adjourned: ${adjournment.reason}` : "Adjourned"}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      adjournment.onSave(false, "");
+                      setFormOpen(false);
+                    }}
+                  >
+                    Clear adjournment
+                  </Button>
+                </>
+              ) : (
+                adjournmentForm
+              )}
+            </div>
           )}
-          {adjournmentBlock}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </DialogContent>
+      </Dialog>
     );
   }
 
   return (
-    <DropdownMenu
-      onOpenChange={(open) => {
-        if (open) setReasonDraft(adjournment?.reason ?? "");
-      }}
-    >
-      <HintTooltip label={hint}>
-        <span className="inline-flex max-w-full">
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className={cellClassName}
-              aria-label={`${column.replace(/_/g, " ")}: ${label}${attachments?.hasFile ? " (file attached)" : ""}`}
-            >
-              {label}
-              {attachmentIcon}
-            </button>
-          </DropdownMenuTrigger>
-        </span>
-      </HintTooltip>
-      <DropdownMenuContent align="start" collisionPadding={16} className="min-w-[11rem]">
-        {options.length > 0 && (
-          <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-            {options.map((option) => (
-              <DropdownMenuRadioItem key={option.value} value={option.value} className="min-h-10">
-                {option.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        )}
-        {procedureHasClear(column) && value !== procedureEmptyValue(column) && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="min-h-10"
-              onSelect={() => onChange(procedureEmptyValue(column))}
-            >
-              Clear
-            </DropdownMenuItem>
-          </>
-        )}
-        {attachments && (
-          <>
-            <DropdownMenuSeparator />
-            {attachments.files?.map((file) => (
-              <DropdownMenuItem
-                key={file.id}
-                className="min-h-10 truncate"
-                onSelect={() => file.onDownload()}
+    <>
+      <DropdownMenu>
+        <HintTooltip label={hint}>
+          <span className="inline-flex max-w-full">
+            <DropdownMenuTrigger asChild>
+              <button
+                ref={triggerRef}
+                type="button"
+                className={cellClassName}
+                aria-label={`${column.replace(/_/g, " ")}: ${label}${attachments?.hasFile ? " (file attached)" : ""}`}
               >
-                <Download className="h-3.5 w-3.5" />
-                {file.file_name}
+                {label}
+                {attachmentIcon}
+              </button>
+            </DropdownMenuTrigger>
+          </span>
+        </HintTooltip>
+        <DropdownMenuContent
+          align="start"
+          collisionPadding={16}
+          className="min-w-[11rem]"
+          // The adjournment dialog has focus by the time the menu has faded out.
+          onCloseAutoFocus={(event) => {
+            if (formOpen) event.preventDefault();
+          }}
+        >
+          {options.length > 0 && (
+            <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+              {options.map((option) => (
+                <DropdownMenuRadioItem key={option.value} value={option.value} className="min-h-10">
+                  {option.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          )}
+          {procedureHasClear(column) && value !== procedureEmptyValue(column) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="min-h-10"
+                onSelect={() => onChange(procedureEmptyValue(column))}
+              >
+                Clear
               </DropdownMenuItem>
-            ))}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept={INGEST_FILE_ACCEPT}
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) attachments.onUpload(file);
-                e.target.value = "";
-              }}
-            />
-            <DropdownMenuItem
-              className="min-h-10"
-              disabled={attachments.isUploading}
-              onSelect={(e) => {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }}
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-              {attachments.isUploading
-                ? "Uploading…"
-                : attachments.hasFile
-                  ? "Attach another file…"
-                  : "Attach file…"}
-            </DropdownMenuItem>
-          </>
-        )}
-        {adjournmentBlock}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            </>
+          )}
+          {attachments && (
+            <>
+              <DropdownMenuSeparator />
+              {attachments.files?.map((file) => (
+                <DropdownMenuItem
+                  key={file.id}
+                  className="min-h-10 truncate"
+                  onSelect={() => file.onDownload()}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {file.file_name}
+                </DropdownMenuItem>
+              ))}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={INGEST_FILE_ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) attachments.onUpload(file);
+                  e.target.value = "";
+                }}
+              />
+              <DropdownMenuItem
+                className="min-h-10"
+                disabled={attachments.isUploading}
+                onSelect={(e) => {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }}
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                {attachments.isUploading
+                  ? "Uploading…"
+                  : attachments.hasFile
+                    ? "Attach another file…"
+                    : "Attach file…"}
+              </DropdownMenuItem>
+            </>
+          )}
+          {adjournment && (
+            <>
+              <DropdownMenuSeparator />
+              {adjournment.adjourned ? (
+                <DropdownMenuItem
+                  className="min-h-10"
+                  onSelect={() => adjournment.onSave(false, "")}
+                >
+                  Clear adjournment
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  className="min-h-10"
+                  onSelect={() => {
+                    // After the menu has closed: two modal layers must not overlap.
+                    window.setTimeout(() => setFormOpen(true), 0);
+                  }}
+                >
+                  Adjourn this stage…
+                </DropdownMenuItem>
+              )}
+              {adjournment.adjourned && adjournment.reason ? (
+                <DropdownMenuLabel className="pt-0 text-[11px] font-normal text-muted-foreground">
+                  {adjournment.reason}
+                </DropdownMenuLabel>
+              ) : null}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {adjournment && (
+        <Dialog open={formOpen} onOpenChange={setFormOpen}>
+          <DialogContent
+            className="sm:max-w-sm"
+            // Opened from a menu item that is gone by now, so say where focus goes back to.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              triggerRef.current?.focus();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Adjourn this stage</DialogTitle>
+              <DialogDescription>{columnMeta?.label}. The reason is optional.</DialogDescription>
+            </DialogHeader>
+            {adjournmentForm}
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }

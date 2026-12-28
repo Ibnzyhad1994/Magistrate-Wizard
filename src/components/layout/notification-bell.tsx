@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -44,6 +47,10 @@ import { Skeleton } from "@/components/ui/skeleton";
  * between glancing and losing your place. The peek shows the newest few and
  * nothing else — it is for deciding whether to care, not for working
  * through a backlog, which is what the full page is for.
+ *
+ * Everything that can be operated in here is a menu item: Radix menus take
+ * over Tab and the arrow keys, so a plain button or link inside one cannot be
+ * reached from the keyboard.
  *
  * This is also where the realtime subscription is mounted: the bell renders
  * on every authenticated page, so subscribing here covers the whole app
@@ -95,23 +102,24 @@ export function NotificationBell({ className }: { className?: string }) {
 
       <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-1.5rem))] p-0">
         <div className="flex items-center justify-between gap-2 px-3 py-2">
-          <p className="text-sm font-semibold">
+          <DropdownMenuLabel className="p-0">
             Notifications
             {hasUnread && (
               <span className="ml-1.5 font-normal text-muted-foreground">{unread} unread</span>
             )}
-          </p>
+          </DropdownMenuLabel>
           {hasUnread && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => markAll.mutate()}
+            <DropdownMenuItem
+              className="min-h-11 shrink-0 cursor-pointer text-xs font-medium lg:min-h-8"
+              onSelect={(event) => {
+                // Stays open, so the notices can still be read.
+                event.preventDefault();
+                markAll.mutate();
+              }}
               disabled={markAll.isPending}
             >
               Mark all read
-            </Button>
+            </DropdownMenuItem>
           )}
         </div>
         <DropdownMenuSeparator className="my-0" />
@@ -129,63 +137,58 @@ export function NotificationBell({ className }: { className?: string }) {
             <p className="text-sm text-muted-foreground">Nothing waiting right now.</p>
           </div>
         ) : (
-          <ul className="max-h-[22rem] overflow-y-auto py-1">
+          <DropdownMenuGroup className="max-h-[22rem] overflow-y-auto py-1">
             {rows.map((row) => {
               const unreadRow = !row.read_at;
               const tone = notificationTone(row.type);
               return (
-                <li key={row.id}>
-                  {/* A button, not a DropdownMenuItem: these navigate and
-                      mark read together, and menu-item keyboard semantics
-                      would fight the anchor behaviour. */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (unreadRow) markRead.mutate(row.id);
-                      setOpen(false);
-                      if (isSafeInternalPath(row.link)) navigate(row.link);
-                    }}
-                    className="flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  >
+                <DropdownMenuItem
+                  key={row.id}
+                  onSelect={() => {
+                    if (unreadRow) markRead.mutate(row.id);
+                    if (isSafeInternalPath(row.link)) navigate(row.link);
+                  }}
+                  className="cursor-pointer items-start gap-2.5 rounded-none px-3 py-2 leading-normal"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                      unreadRow ? NOTIFICATION_TONE_ACCENT[tone] : "bg-transparent"
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1">
                     <span
-                      aria-hidden="true"
-                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                        unreadRow ? NOTIFICATION_TONE_ACCENT[tone] : "bg-transparent"
+                      className={`block truncate text-sm ${
+                        unreadRow ? "font-semibold text-foreground" : "text-muted-foreground"
                       }`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`block truncate text-sm ${
-                          unreadRow ? "font-semibold text-foreground" : "text-muted-foreground"
-                        }`}
-                        title={row.title}
-                      >
-                        {row.title}
+                      title={row.title}
+                    >
+                      {row.title}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      {notificationTypeLabel(row.type)}
+                      <span className="px-1" aria-hidden="true">
+                        ·
                       </span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        {notificationTypeLabel(row.type)}
-                        <span className="px-1" aria-hidden="true">
-                          ·
-                        </span>
-                        <span title={formatDateTime(row.created_at)}>
-                          {formatRelativeTime(row.created_at)}
-                        </span>
+                      <span title={formatDateTime(row.created_at)}>
+                        {formatRelativeTime(row.created_at)}
                       </span>
                     </span>
-                  </button>
-                </li>
+                  </span>
+                </DropdownMenuItem>
               );
             })}
-          </ul>
+          </DropdownMenuGroup>
         )}
 
         <DropdownMenuSeparator className="my-0" />
         <div className="p-1">
-          <Button asChild variant="ghost" size="sm" className="w-full justify-center text-xs">
-            <Link to={ROUTES.notifications} onClick={() => setOpen(false)}>
-              See all notifications
-            </Link>
-          </Button>
+          <DropdownMenuItem
+            asChild
+            className="min-h-11 cursor-pointer justify-center text-xs font-medium lg:min-h-8"
+          >
+            <Link to={ROUTES.notifications}>See all notifications</Link>
+          </DropdownMenuItem>
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

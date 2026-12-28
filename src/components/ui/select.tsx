@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -13,6 +14,10 @@ import {
  * Themed select. Native `<select>` popups on Windows follow the OS chrome
  * (white list, light-blue hover) and ignore CSS, so this keeps the same
  * `<option>` children API but renders a DropdownMenu we can style.
+ *
+ * To assistive technology it is a select, not a menu: the button is a
+ * `combobox` (named by its label, valued by its text) that opens a `listbox`
+ * whose chosen `option` is `aria-selected`.
  */
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "size">;
 
@@ -58,6 +63,17 @@ function optionsFromChildren(children: React.ReactNode): OptionItem[] {
   return items;
 }
 
+/** Runs of options that share an `<optgroup>`, in source order. */
+function sectionsFromOptions(options: OptionItem[]) {
+  const sections: { group?: string; items: OptionItem[] }[] = [];
+  for (const option of options) {
+    const last = sections[sections.length - 1];
+    if (last && last.group === option.group) last.items.push(option);
+    else sections.push({ group: option.group, items: [option] });
+  }
+  return sections;
+}
+
 const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
   (
     {
@@ -82,6 +98,18 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
     const [internal, setInternal] = React.useState(String(defaultValue ?? ""));
     const current = isControlled ? String(value) : internal;
     const selected = options.find((opt) => opt.value === current) ?? options[0];
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
+    React.useImperativeHandle(ref, () => triggerRef.current as HTMLButtonElement, []);
+    const generatedId = React.useId();
+    const triggerId = id ?? generatedId;
+    // The listbox takes its name from the label, not from the button: inside
+    // aria-labelledby a combobox stands for its value, never for its own name.
+    const [labelId, setLabelId] = React.useState<string>();
+    React.useLayoutEffect(() => {
+      const label = triggerRef.current?.labels[0];
+      if (label && !label.id) label.id = `${triggerId}-label`;
+      setLabelId(label?.id);
+    }, [triggerId]);
     const isPlaceholder = !current || selected?.value === "";
 
     function emit(next: string) {
@@ -96,15 +124,19 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
       <>
         {name ? <input type="hidden" name={name} value={current} required={required} /> : null}
         <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger
+            asChild
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-invalid={ariaInvalid}
+            aria-required={required}
+          >
             <button
-              ref={ref}
+              ref={triggerRef}
               type="button"
-              id={id}
+              id={triggerId}
               disabled={disabled}
               aria-label={ariaLabel}
-              data-invalid={ariaInvalid ? "true" : undefined}
-              data-required={required ? "true" : undefined}
               aria-describedby={ariaDescribedBy}
               onBlur={onBlur as React.FocusEventHandler<HTMLButtonElement> | undefined}
               className={cn(
@@ -120,31 +152,38 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            role="listbox"
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabel ? undefined : labelId}
             align="start"
             className="pointer-events-auto z-popover max-h-80 w-[var(--radix-dropdown-menu-trigger-width)] min-w-[12rem] overflow-y-auto border-border bg-card p-1 text-foreground"
           >
-            {options.map((opt, index) => {
-              const prevGroup = index > 0 ? options[index - 1]?.group : undefined;
-              const showGroup = Boolean(opt.group) && opt.group !== prevGroup;
-              return (
-                <React.Fragment key={opt.value || `__empty-${index}`}>
-                  {showGroup ? (
-                    <DropdownMenuLabel className="eyebrow text-muted-foreground">
-                      {opt.group}
-                    </DropdownMenuLabel>
-                  ) : null}
-                  <DropdownMenuItem
-                    disabled={opt.disabled}
-                    onSelect={() => emit(opt.value)}
-                    className={cn(
-                      "cursor-pointer",
-                      opt.value === current && "bg-foreground/10",
-                      !opt.value && "text-muted-foreground",
-                    )}
-                  >
-                    {opt.label}
-                  </DropdownMenuItem>
-                </React.Fragment>
+            {sectionsFromOptions(options).map((section, index) => {
+              const items = section.items.map((opt, optIndex) => (
+                <DropdownMenuItem
+                  key={opt.value || `__empty-${optIndex}`}
+                  role="option"
+                  aria-selected={opt === selected}
+                  disabled={opt.disabled}
+                  onSelect={() => emit(opt.value)}
+                  className={cn(
+                    "cursor-pointer",
+                    opt.value === current && "bg-foreground/10",
+                    !opt.value && "text-muted-foreground",
+                  )}
+                >
+                  {opt.label}
+                </DropdownMenuItem>
+              ));
+              return section.group ? (
+                <DropdownMenuGroup key={index} aria-label={section.group}>
+                  <DropdownMenuLabel className="eyebrow text-muted-foreground">
+                    {section.group}
+                  </DropdownMenuLabel>
+                  {items}
+                </DropdownMenuGroup>
+              ) : (
+                <React.Fragment key={index}>{items}</React.Fragment>
               );
             })}
           </DropdownMenuContent>

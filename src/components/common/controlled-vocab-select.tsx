@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
-import { Select } from "@/components/ui/select";
+import { Select, type SelectProps } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 
 const OTHER_VALUE = "__other__";
 const NONE_VALUE = "__none__";
 
-interface ControlledVocabSelectProps {
+interface ControlledVocabSelectProps extends Pick<
+  SelectProps,
+  "id" | "aria-describedby" | "aria-invalid"
+> {
   value: string;
   onChange: (value: string) => void;
   options: readonly string[];
@@ -35,6 +38,11 @@ export function ControlledVocabSelect({
   placeholder = "Select…",
   otherLabel = "Other (specify)",
   disabled,
+  // What FormControl hands its child: without these the label and the error
+  // text point at nothing.
+  id,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
 }: ControlledVocabSelectProps) {
   const isCanonical = value !== "" && options.includes(value);
   const [customMode, setCustomMode] = useState(value !== "" && !isCanonical);
@@ -48,6 +56,9 @@ export function ControlledVocabSelect({
   return (
     <div className="space-y-2">
       <Select
+        id={id}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
         disabled={disabled}
         value={selectValue}
         onChange={(e) => {
