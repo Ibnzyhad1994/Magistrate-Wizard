@@ -122,7 +122,7 @@ for (const outcome of ["fails", "succeeds"]) {
   );
   check(
     `when A's send ${outcome}, A is ${outcome === "fails" ? "kept for the next retry" : "gone because it reached the server"}`,
-    left.some((id) => id.startsWith("local:a")),
+    left.includes(outcome === "fails" ? "local:a" : "local:a2"),
     outcome === "fails",
   );
   check(
