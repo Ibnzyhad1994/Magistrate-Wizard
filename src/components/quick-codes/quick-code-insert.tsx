@@ -72,9 +72,19 @@ export function QuickCodeInsert({ onInsert }: { onInsert: (text: string) => void
             onChange={(event) => setFilter(event.target.value)}
             placeholder="Filter your Quick Codes…"
             aria-label="Filter Quick Codes"
-            // The menu moves focus to its first item on open; without this
-            // a keystroke meant for the filter would select an item.
-            onKeyDown={(event) => event.stopPropagation()}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- rendered only once the user opens the picker; the menu would otherwise focus its first item, and Tab and the arrow keys cannot bring focus back here
+            autoFocus
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                event.currentTarget
+                  .closest('[role="menu"]')
+                  ?.querySelector<HTMLElement>('[role="menuitem"]')
+                  ?.focus();
+              }
+              // A keystroke meant for the filter must not select an item.
+              event.stopPropagation();
+            }}
           />
         </div>
         {isPending ? (
