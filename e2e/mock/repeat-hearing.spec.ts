@@ -71,6 +71,8 @@ async function hearingServer(context: BrowserContext) {
     unreachableMatter: null as string | null,
     /** The callover row cannot be added. */
     sheetDown: false,
+    /** How many times it was refused. */
+    sheetRefusals: 0,
   };
   const headers = { "access-control-allow-origin": "*" };
 
@@ -112,7 +114,10 @@ async function hearingServer(context: BrowserContext) {
 
   await context.route(/\/rest\/v1\/docket_callover_items(\?|$)/, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    if (server.sheetDown) return route.abort("connectionreset");
+    if (server.sheetDown) {
+      server.sheetRefusals += 1;
+      return route.abort("connectionreset");
+    }
     server.sheet.push(route.request().postDataJSON() as Row);
     return route.fulfill({ status: 201, headers, json: [] });
   });
@@ -262,7 +267,9 @@ test.describe("Callover", () => {
     server.sheetDown = true;
     await addMatterToFullDay(page);
     await addAnyway(page).click();
-    await expect.poll(() => server.hearings.length).toBe(1);
+    // Not "the hearing is saved": the row is sent after that, and must still fail.
+    await expect.poll(() => server.sheetRefusals).toBe(1);
+    expect(server.hearings).toHaveLength(1);
     await expect(addAnyway(page)).toBeEnabled();
     expect(server.sheet).toHaveLength(0);
 
@@ -284,7 +291,9 @@ test.describe("Callover", () => {
     server.sheetDown = true;
     await addMatterToFullDay(page);
     await addAnyway(page).click();
-    await expect.poll(() => server.hearings.length).toBe(1);
+    // Not "the hearing is saved": the row is sent after that, and must still fail.
+    await expect.poll(() => server.sheetRefusals).toBe(1);
+    expect(server.hearings).toHaveLength(1);
     await expect(addAnyway(page)).toBeEnabled();
 
     server.sheetDown = false;
@@ -308,7 +317,7 @@ test.describe("Callover", () => {
 
     await addMatterToFullDay(page);
     await addAnyway(page).click();
-    await expect.poll(() => server.hearings.length).toBe(1);
+    await expect.poll(() => server.sheetRefusals).toBe(1);
     await cancel.click();
     await expect(page.getByText(/may already be listed on 1 Dec 2026/)).toBeVisible();
   });
@@ -364,7 +373,9 @@ test.describe("Callover", () => {
 
       server.unreachableMatter = DISMISSED_MATTER_ID;
       await addAnyway(page).click();
-      await expect.poll(() => server.hearings.length).toBe(1);
+      // Two rows refused for the full day, then both sent again, the second in vain.
+      await expect.poll(() => server.sent.length).toBe(4);
+      expect(server.hearings).toHaveLength(1);
       await expect(addAnyway(page)).toBeEnabled();
       server.unreachableMatter = null;
       await addAnyway(page).click();
