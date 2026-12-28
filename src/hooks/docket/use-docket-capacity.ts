@@ -3,7 +3,12 @@ import { supabase } from "@/lib/supabase";
 import { checkRpc } from "@/lib/rpc-results";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/utils";
-import { ConcurrentEditError, HEARING_CONFLICT_MESSAGE } from "@/lib/concurrency";
+import {
+  ConcurrentEditError,
+  HEARING_ALREADY_SAVED_MESSAGE,
+  HEARING_CONFLICT_MESSAGE,
+} from "@/lib/concurrency";
+import { scheduleHearing } from "@/lib/schedule-hearing";
 import { isKnownOffline } from "@/lib/offline/is-queueable-error";
 import { enqueueQueuedNextDate } from "@/lib/offline/runtime";
 import { invalidateSchedule } from "@/hooks/docket/use-callovers";
@@ -180,6 +185,8 @@ export function useNextAvailableDocketDate() {
 
 export interface ScheduleDocketEventInput {
   eventId?: string | null;
+  /** For a new hearing only: made when the form opens, and the same on every save from it. */
+  newEventId?: string;
   docketMatterId: string;
   scheduledDate: string;
   scheduledTime?: string | null;
@@ -204,16 +211,18 @@ export interface ScheduleDocketEventInput {
  * "Log appearance" shortcut) get capacity checking for free. Returns the
  * raw RPC row rather than throwing/toasting on a "capacity_reached" result
  * — the caller decides whether that's an error or a prompt to confirm.
- * A "conflict" (the hearing changed since `expectedUpdatedAt`) throws
+ * A "conflict" (the hearing changed since `expectedUpdatedAt`, or a new
+ * hearing was already saved by an earlier try with other values) throws
  * ConcurrentEditError: nothing was saved, and the caller closes the dialog
  * so the latest version is what gets reopened.
  */
-export function useScheduleDocketEventWithCapacity(matterId: string) {
+export function useScheduleDocketEventWithCapacity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: ScheduleDocketEventInput): Promise<ScheduleWithCapacityResult> => {
-      const { data, error } = await supabase.rpc("schedule_docket_event_with_capacity", {
+      const row = await scheduleHearing(supabase, {
         p_event_id: input.eventId ?? undefined,
+        p_new_event_id: input.newEventId,
         p_docket_matter_id: input.docketMatterId,
         p_scheduled_date: input.scheduledDate,
         p_scheduled_time: input.scheduledTime ?? undefined,
@@ -229,10 +238,11 @@ export function useScheduleDocketEventWithCapacity(matterId: string) {
         p_override_reason: input.overrideReason ?? undefined,
         p_expected_updated_at: input.expectedUpdatedAt ?? undefined,
       });
-      if (error) throw error;
-      const row = data?.[0];
-      if (!row) throw new Error("No response from the scheduling function.");
-      if (row.status === "conflict") throw new ConcurrentEditError(HEARING_CONFLICT_MESSAGE);
+      if (row.status === "conflict") {
+        throw new ConcurrentEditError(
+          input.eventId ? HEARING_CONFLICT_MESSAGE : HEARING_ALREADY_SAVED_MESSAGE,
+        );
+      }
       return row;
     },
     onSuccess: (result) => {
@@ -244,9 +254,7 @@ export function useScheduleDocketEventWithCapacity(matterId: string) {
     meta: { silent: true },
     onError: (err) => {
       toast.error(getErrorMessage(err));
-      if (err instanceof ConcurrentEditError) {
-        void queryClient.invalidateQueries({ queryKey: ["docket-events", matterId] });
-      }
+      if (err instanceof ConcurrentEditError) invalidateSchedule(queryClient);
     },
   });
 }

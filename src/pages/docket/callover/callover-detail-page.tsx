@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { CalendarCheck, CheckCircle2, Gavel, ListPlus, Plus } from "lucide-react";
@@ -40,6 +40,7 @@ import {
 } from "@/lib/callover";
 import {
   calloverAppearance,
+  calloverMatterKey,
   itemsMissingFromSchedule,
   type CapacityReached,
   type ScheduleCalloverAppearanceInput,
@@ -89,18 +90,34 @@ export default function CalloverDetailPage() {
   const { data: listedMatterIds } = useCalloverListedMatters(sittingDate, matterIds);
   const offSchedule = listedMatterIds ? itemsMissingFromSchedule(rows, listedMatterIds) : [];
 
+  // The hearing id of every row whose last run got no answer. The button makes
+  // its rows afresh, so without this a second press after a failure could add
+  // a second hearing for a row the first press had saved.
+  const unansweredIds = useRef(new Map<string, string>());
+
   async function putOnSchedule(
     toList: ScheduleCalloverAppearanceInput[],
     acknowledgeOverride: boolean,
     overrideReason: string | null,
   ) {
+    for (const row of toList) {
+      unansweredIds.current.set(calloverMatterKey(row.date, row.matterId), row.newEventId);
+    }
     const result = await listOnSchedule.mutateAsync(
       toList.map((row) => ({ ...row, acknowledgeOverride, overrideReason })),
     );
+    for (const row of toList) {
+      unansweredIds.current.delete(calloverMatterKey(row.date, row.matterId));
+    }
     setOverCapacity(result.capacity ? { rows: result.refused, capacity: result.capacity } : null);
     if (result.listed > 0) {
       toast.success(
         `${result.listed} matter${result.listed === 1 ? "" : "s"} added to the ${formatDate(toList[0].date)} schedule.`,
+      );
+    }
+    if (result.alreadySaved > 0) {
+      toast.warning(
+        `${result.alreadySaved} matter${result.alreadySaved === 1 ? " was" : "s were"} already on the schedule from an earlier try. Your latest details were not saved.`,
       );
     }
   }
@@ -109,6 +126,9 @@ export default function CalloverDetailPage() {
     if (!sittingDate) return;
     void putOnSchedule(
       offSchedule.map((row) => ({
+        newEventId:
+          unansweredIds.current.get(calloverMatterKey(sittingDate, row.docket_matter_id)) ??
+          crypto.randomUUID(),
         matterId: row.docket_matter_id,
         date: sittingDate,
         categoryId: row.docket_matters?.category_id ?? null,

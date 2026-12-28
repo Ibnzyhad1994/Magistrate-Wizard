@@ -55,12 +55,19 @@ export function CalloverMatterDialog({
       return;
     }
     setPending(null);
-    toast.success(`Listed on ${formatDate(input.date)}.`);
+    if (result.status === "conflict") {
+      toast.warning(
+        "This matter is on the callover. An earlier try had already saved its hearing, so your latest details were not saved. Open the matter to check them.",
+      );
+    } else {
+      toast.success(`Listed on ${formatDate(input.date)}.`);
+    }
     onListed?.(input.date);
   }
 
   function handleCreated(matter: Tables<"docket_matters">) {
     void list({
+      newEventId: crypto.randomUUID(),
       matterId: matter.id,
       courtId: matter.court_id,
       date: date || initialDate,
@@ -114,8 +121,13 @@ export function CalloverMatterDialog({
           scheduledDate={pending.input.date}
           isPending={listMatter.isPending}
           onCancel={() => {
+            // Success here is the "day is full" answer, which saves nothing. A
+            // try that failed, or is still running, may have saved the hearing.
+            const day = formatDate(pending.input.date);
             toast.warning(
-              `The matter is saved but not listed on ${formatDate(pending.input.date)}. Set its date from the docket.`,
+              listMatter.isSuccess
+                ? `The matter is saved but not listed on ${day}. Set its date from the docket.`
+                : `The matter is saved, and may already be listed on ${day}. Check that day before setting its date.`,
             );
             setPending(null);
           }}

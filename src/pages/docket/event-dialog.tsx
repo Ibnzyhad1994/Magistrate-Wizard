@@ -56,10 +56,13 @@ export function DocketEventDialog({
   onClose: () => void;
   defaults?: Partial<DocketEventFormValues>;
 }) {
-  const schedule = useScheduleDocketEventWithCapacity(matterId);
+  const schedule = useScheduleDocketEventWithCapacity();
   const { data: categories } = useDocketMatterCategories();
   const { data: matter } = useDocketMatter(event ? undefined : matterId);
   const isPending = schedule.isPending;
+  // One id for this form's new hearing, kept through edits and "Add Anyway":
+  // a save repeated after a lost reply is then the same hearing, not a second.
+  const [newEventId] = useState(() => crypto.randomUUID());
 
   // The last capacity_reached result from a submit attempt, plus the
   // exact form values that produced it — kept so "Add Anyway" can
@@ -108,6 +111,7 @@ export function DocketEventDialog({
   ) {
     const result = await schedule.mutateAsync({
       eventId: event?.id ?? null,
+      newEventId: event ? undefined : newEventId,
       docketMatterId: matterId,
       scheduledDate: values.scheduled_date,
       scheduledTime: values.scheduled_time || null,
