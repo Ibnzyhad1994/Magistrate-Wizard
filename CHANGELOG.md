@@ -56,6 +56,7 @@ coordinator fills in specifics per area; headline changes:
 - Duplicate case-number pre-check; confirmations on matter close/reopen, unlink, capacity clear, unlock and discoverability; owner-only judgment lifecycle controls; draft PDF watermark; bulk import survives tab switches and stuck rows can be cleared; offline outbox survives the idle lock, replay failures are shown, replayed updates carry an `updated_at` guard; Help menu links the manual and guides.
 
 - Migration 0237: `schedule_docket_event_with_capacity` takes an optional `p_new_event_id`, so a create sent again (lost reply, or a callover step that failed after the hearing was saved) returns the hearing already saved instead of adding a second one, and writes no second override record. A repeat whose values differ returns `conflict` and writes nothing. Callers that omit the parameter are unchanged, so the app is protected once its dialogs send the id. Undo script: `supabase/rollbacks/`.
+- A new hearing saved again after its reply was lost, or after a later callover step failed, is one hearing: "Log appearance" and the callover pages choose the hearing's id when the form or row is made and send it on every try, "Add Anyway" included. A try whose details changed says the hearing was already saved and the latest changes were not, and an answer the app does not know is an error rather than a save. On a database without 0237 (`PGRST202`) the app saves without the id, as before.
 
 ### UI
 

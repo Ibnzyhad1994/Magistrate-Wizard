@@ -282,15 +282,15 @@ export function invalidateSchedule(queryClient: ReturnType<typeof useQueryClient
 /**
  * A new callover matter: listed on the sitting day, then put on that
  * day's sheet. A capacity_reached result comes back to the caller for the
- * shared override prompt, with nothing written yet.
+ * shared override prompt, with nothing written yet. The schedule is
+ * refreshed after a failure too: the hearing may be saved when a later step
+ * is not.
  */
 export function useListCalloverMatter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: ListCalloverMatterInput) => listCalloverMatter(supabase, input),
-    onSuccess: (result) => {
-      if (result.status === "created") invalidateSchedule(queryClient);
-    },
+    onSettled: () => invalidateSchedule(queryClient),
     meta: { silent: true },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -300,25 +300,29 @@ export function useListCalloverMatter() {
  * Lists sheet rows that never reached the day's schedule, one appearance
  * each. Partial success is intended, as for bulk adjourn: rows the
  * capacity check refuses are returned for one override prompt covering
- * them all, and the rows already listed stay listed.
+ * them all, and the rows already listed stay listed. `alreadySaved` counts
+ * rows an earlier try saved with other values, which are left as they were.
  */
 export function useListCalloverItemsOnSchedule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (rows: readonly ScheduleCalloverAppearanceInput[]) => {
       let listed = 0;
+      let alreadySaved = 0;
       const refused: ScheduleCalloverAppearanceInput[] = [];
       let capacity: CapacityReached | null = null;
       for (const row of rows) {
         const result = await scheduleCalloverAppearance(supabase, row);
-        if (result.status === "created") {
-          listed += 1;
-        } else {
+        if (result.status === "capacity_reached") {
           refused.push(row);
           capacity ??= result;
+        } else if (result.status === "conflict") {
+          alreadySaved += 1;
+        } else {
+          listed += 1;
         }
       }
-      return { listed, refused, capacity };
+      return { listed, alreadySaved, refused, capacity };
     },
     onSettled: () => invalidateSchedule(queryClient),
     meta: { silent: true },

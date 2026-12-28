@@ -21,6 +21,10 @@ export class ConcurrentEditError extends Error {
 export const HEARING_CONFLICT_MESSAGE =
   "This hearing was changed by someone else while you were editing. Reopen it to see the latest before saving.";
 
+/** A new hearing saved by an earlier try, then sent again with other values (0237). */
+export const HEARING_ALREADY_SAVED_MESSAGE =
+  "This hearing was already saved by an earlier try. Your latest changes were not saved. Open the hearing to make them.";
+
 export function isConcurrentEditError(error: unknown): error is ConcurrentEditError {
   return error instanceof ConcurrentEditError;
 }

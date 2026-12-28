@@ -13,6 +13,7 @@
  * entry into an adjournment of a later hearing.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { scheduleHearing } from "@/lib/schedule-hearing";
 import type { Database } from "@/types/database.types";
 
 type Client = SupabaseClient<Database>;
@@ -69,6 +70,8 @@ export type CapacityReached = {
 };
 
 export type ScheduleCalloverAppearanceInput = {
+  /** Made once per matter being listed, and the same on every try, so a repeat is saved once. */
+  newEventId: string;
   matterId: string;
   date: string;
   categoryId: string | null;
@@ -79,11 +82,18 @@ export type ScheduleCalloverAppearanceInput = {
   overrideReason?: string | null;
 };
 
+/**
+ * `conflict`: an earlier try already put the hearing on the day, and the
+ * values sent now differ from it. The hearing is there; these values are not.
+ */
+export type ListedAppearance = { status: "created" | "conflict"; eventId: string };
+
 export async function scheduleCalloverAppearance(
   client: Client,
   input: ScheduleCalloverAppearanceInput,
-): Promise<{ status: "created"; eventId: string } | CapacityReached> {
-  const { data, error } = await client.rpc("schedule_docket_event_with_capacity", {
+): Promise<ListedAppearance | CapacityReached> {
+  const row = await scheduleHearing(client, {
+    p_new_event_id: input.newEventId,
     p_docket_matter_id: input.matterId,
     p_scheduled_date: input.date,
     p_event_type: CALLOVER_EVENT_TYPE,
@@ -94,11 +104,8 @@ export async function scheduleCalloverAppearance(
     p_acknowledge_override: input.acknowledgeOverride ?? false,
     p_override_reason: input.overrideReason ?? undefined,
   });
-  if (error) throw error;
-  const row = data?.[0];
-  if (!row) throw new Error("No response from the scheduling function.");
   if (row.status === "capacity_reached") return { ...row, status: "capacity_reached" };
-  return { status: "created", eventId: row.event_id };
+  return { status: row.status, eventId: row.event_id };
 }
 
 const UNIQUE_VIOLATION = "23505";
@@ -165,11 +172,13 @@ export type ListCalloverMatterInput = ScheduleCalloverAppearanceInput & {
  * A matter entered as a callover matter: listed on the day first, then
  * recorded on that day's callover sheet. Listing first means a refused
  * capacity check leaves nothing half-written for the override to undo.
+ * Every step is safe to repeat with the same input, so a try that failed
+ * part-way is finished by running the whole thing again.
  */
 export async function listCalloverMatter(
   client: Client,
   input: ListCalloverMatterInput,
-): Promise<{ status: "created"; eventId: string; calloverId: string } | CapacityReached> {
+): Promise<(ListedAppearance & { calloverId: string }) | CapacityReached> {
   const scheduled = await scheduleCalloverAppearance(client, input);
   if (scheduled.status === "capacity_reached") return scheduled;
   const calloverId =
