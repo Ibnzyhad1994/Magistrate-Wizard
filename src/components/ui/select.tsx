@@ -98,9 +98,17 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
     const [internal, setInternal] = React.useState(String(defaultValue ?? ""));
     const current = isControlled ? String(value) : internal;
     const selected = options.find((opt) => opt.value === current) ?? options[0];
-    // Names the listbox, so the button needs an id even when no label gave it one.
     const generatedId = React.useId();
     const triggerId = id ?? generatedId;
+    // The listbox takes its name from the label, not from the button: inside
+    // aria-labelledby a combobox stands for its value, never for its own name.
+    const [labelId, setLabelId] = React.useState<string>();
+    React.useLayoutEffect(() => {
+      const trigger = document.getElementById(triggerId) as HTMLButtonElement | null;
+      const label = trigger?.labels[0];
+      if (label && !label.id) label.id = `${triggerId}-label`;
+      setLabelId(label?.id);
+    }, [triggerId]);
     const isPlaceholder = !current || selected?.value === "";
 
     function emit(next: string) {
@@ -144,7 +152,8 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
           </DropdownMenuTrigger>
           <DropdownMenuContent
             role="listbox"
-            aria-labelledby={triggerId}
+            aria-label={ariaLabel}
+            aria-labelledby={ariaLabel ? undefined : labelId}
             align="start"
             className="pointer-events-auto z-popover max-h-80 w-[var(--radix-dropdown-menu-trigger-width)] min-w-[12rem] overflow-y-auto border-border bg-card p-1 text-foreground"
           >

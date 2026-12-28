@@ -134,6 +134,10 @@ test.describe("Select", () => {
     await page.getByRole("button", { name: "New Quick Code" }).first().click();
     const category = page.getByRole("combobox", { name: "Category (optional)" });
     await expect(category).toHaveText("No category");
+    await pressOn(category, "Enter");
+    const list = page.getByRole("listbox", { name: "Category (optional)" });
+    await expect(list.getByRole("option", { selected: true })).toHaveText("No category");
+    await expectNoAxeViolations(page, '[role="listbox"]');
   });
 
   test("says when it is invalid", async ({ page }) => {
