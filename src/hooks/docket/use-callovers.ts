@@ -313,13 +313,13 @@ export function useListCalloverItemsOnSchedule() {
       let capacity: CapacityReached | null = null;
       for (const row of rows) {
         const result = await scheduleCalloverAppearance(supabase, row);
-        if (result.status === "created") {
-          listed += 1;
+        if (result.status === "capacity_reached") {
+          refused.push(row);
+          capacity ??= result;
         } else if (result.status === "conflict") {
           alreadySaved += 1;
         } else {
-          refused.push(row);
-          capacity ??= result;
+          listed += 1;
         }
       }
       return { listed, alreadySaved, refused, capacity };
