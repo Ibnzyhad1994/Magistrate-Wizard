@@ -55,6 +55,8 @@ coordinator fills in specifics per area; headline changes:
 - Migration 0157: a magistrate can read back the draft Act they inserted (0114's Add flow failed on `INSERT ... RETURNING` because the only SELECT policy was published-or-admin), still gated on an active Court and never visible to clerks; `search_statutes` no longer raises `column reference "id" is ambiguous` (the 0137 PL/pgSQL wrapper left its CTE columns unqualified). Found once the local stack was rebuilt from scratch; the two legislation live tests now give their magistrate a Court, as 0117 requires.
 - Duplicate case-number pre-check; confirmations on matter close/reopen, unlink, capacity clear, unlock and discoverability; owner-only judgment lifecycle controls; draft PDF watermark; bulk import survives tab switches and stuck rows can be cleared; offline outbox survives the idle lock, replay failures are shown, replayed updates carry an `updated_at` guard; Help menu links the manual and guides.
 
+- Migration 0237: `schedule_docket_event_with_capacity` takes an optional `p_new_event_id`, so a create sent again (lost reply, or a callover step that failed after the hearing was saved) returns the hearing already saved instead of adding a second one, and writes no second override record. A repeat whose values differ returns `conflict` and writes nothing. Callers that omit the parameter are unchanged, so the app is protected once its dialogs send the id. Undo script: `supabase/rollbacks/`.
+
 ### UI
 
 - Single error-toast layer; dirty-form dialogs resist accidental dismissal; mobile-first control sizes; sane radius scale; registered status tokens with `Alert` and `Progress` primitives; named z-index tiers; British spelling in judgment copy.
