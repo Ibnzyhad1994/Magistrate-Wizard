@@ -200,7 +200,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
     "@capacitor/cli": "^6.2.1",
-    "@napi-rs/canvas": "^1.0.9",
+    "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "^1.55.0",
     "@tanstack/react-query-devtools": "^5.103.1",
     "@types/node": "^24.13.5",
